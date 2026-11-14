@@ -1,6 +1,7 @@
-> Cập nhật: 2026-11-01
+> Cập nhật: 2026-11-14
 
 ## Đã xong
+- [x] Luật xác nhận mới: người thua xác nhận; hòa cả hai; một bên vắng thì bên có mặt; 0-0F chờ TTKT duyệt ngoại lệ (state machine + kiosk + test)
 - [x] Bảng xếp hạng: nhập file Xếp hạng Swiss-Manager (preview/commit/ghi đè), chiếu trên projector (nút topbar + link ?view=standings), test samples + acceptance 22
 - [x] Sửa tìm bàn ghi KQ: số thuần/BànN/banN/#N/bN và tên có/không dấu, STTN riêng; helper/unit +test40bàn
 - [x] Redesign Apple ui-ux-pro-max+impeccable: login/record/kiosk/TTKT/users/projector, action-blue/flat/keyboard focus rõ, mobile không tràn

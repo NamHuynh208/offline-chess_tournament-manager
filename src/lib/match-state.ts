@@ -73,7 +73,17 @@ export function parseAction(x: unknown): RecorderAction | null {
 
 type Outcome = { ok: true; next: MatchState; audit: AuditAction } | { ok: false; error: string };
 
-export const readyToPublish = (m: Pick<MatchState, "status" | "result" | "whiteConfirmedAt" | "blackConfirmedAt" | "hasBlack">) => m.status === "AWAITING_CONFIRMATION" && !!m.result && !!m.whiteConfirmedAt && (!!m.blackConfirmedAt || !m.hasBlack);
+/**
+ * Ai phải xác nhận trên máy trọng tài: người thua; hòa thì cả hai; một bên vắng (xử thua) thì bên có mặt; BYE thì Trắng.
+ * Cả hai vắng (0-0F) không còn ai xác nhận -> rỗng: chính thức ngay khi nhập (hoặc chờ TTKT duyệt công bố nếu giải bật duyệt trước).
+ */
+export const confirmers = (result: ResultType | null): Side[] =>
+  ({ WHITE_WIN: ["BLACK"], WHITE_FORFEIT: ["BLACK"], BLACK_WIN: ["WHITE"], BLACK_FORFEIT: ["WHITE"], BYE: ["WHITE"], DRAW: ["WHITE", "BLACK"], DOUBLE_FORFEIT: [] } as Record<ResultType, Side[]>)[result!] ?? [];
+const confirmedAt = (m: Pick<MatchState, "whiteConfirmedAt" | "blackConfirmedAt">, side: Side) => (side === "WHITE" ? m.whiteConfirmedAt : m.blackConfirmedAt);
+/** Các bên còn phải xác nhận */
+export const pendingConfirmers = (m: Pick<MatchState, "result" | "whiteConfirmedAt" | "blackConfirmedAt">) => confirmers(m.result).filter((s) => !confirmedAt(m, s));
+
+export const readyToPublish = (m: Pick<MatchState, "status" | "result" | "whiteConfirmedAt" | "blackConfirmedAt">) => m.status === "AWAITING_CONFIRMATION" && !!m.result && !pendingConfirmers(m).length;
 
 export function applyAction(m: MatchState, a: RecorderAction | TechnicalAction, now: string, role: Role = "RECORDING_ARBITER"): Outcome {
   const fail = (error: string) => ({ ok: false as const, error });
@@ -96,26 +106,26 @@ export function applyAction(m: MatchState, a: RecorderAction | TechnicalAction, 
       return { ok: true, audit: "APPROVE_EXCEPTION", next: { ...m, status: "OFFICIAL", exceptionReason: null } };
     case "EDIT_RESULT":
       if ((a.result === "BYE") === m.hasBlack) return fail(m.hasBlack ? "Ván có đủ 2 kỳ thủ, không chọn được BYE" : "Ván miễn đấu chỉ có kết quả BYE");
-      return { ok: true, audit: "EDIT_RESULT", next: { ...m, resultVersion: m.resultVersion + 1, result: a.result, status: a.mode === "EXCEPTION" ? "OFFICIAL" : "AWAITING_CONFIRMATION", whiteConfirmedAt: null, blackConfirmedAt: null, exceptionReason: null } };
+      return { ok: true, audit: "EDIT_RESULT", next: { ...m, resultVersion: m.resultVersion + 1, result: a.result, status: a.mode === "EXCEPTION" || (!confirmers(a.result).length && !m.requireTechnicalApproval) ? "OFFICIAL" : "AWAITING_CONFIRMATION", whiteConfirmedAt: null, blackConfirmedAt: null, exceptionReason: null } };
     case "ENTER_RESULT": {
       if (!["PENDING_RESULT", "AWAITING_CONFIRMATION", "REOPENED"].includes(m.status)) {
         return fail(`Ván đang "${STATUS_LABEL[m.status]}", chỉ Trọng tài kỹ thuật được sửa`);
       }
       if ((a.result === "BYE") === m.hasBlack) return fail(m.hasBlack ? "Ván có đủ 2 kỳ thủ, không chọn được BYE" : "Ván miễn đấu chỉ có kết quả BYE");
       // nhập lại tỷ số luôn xóa xác nhận cũ của cả 2 bên
-      const next: MatchState = { ...m, resultVersion: m.resultVersion + 1, status: "AWAITING_CONFIRMATION", result: a.result, whiteConfirmedAt: null, blackConfirmedAt: null, exceptionReason: null };
+      const next: MatchState = { ...m, resultVersion: m.resultVersion + 1, status: !confirmers(a.result).length && !m.requireTechnicalApproval ? "OFFICIAL" : "AWAITING_CONFIRMATION", result: a.result, whiteConfirmedAt: null, blackConfirmedAt: null, exceptionReason: null };
       return { ok: true, audit: "ENTER_RESULT", next };
     }
     case "CONFIRM":
     case "DISPUTE": {
       if (m.status !== "AWAITING_CONFIRMATION" || !m.result) return fail(`Ván đang "${STATUS_LABEL[m.status]}", không còn chờ xác nhận`);
-      if (a.side === "BLACK" && !m.hasBlack) return fail("Ván miễn đấu không có kỳ thủ Đen");
+      const need = confirmers(m.result);
+      if (!need.includes(a.side)) return fail(need.length ? `Kết quả này chỉ cần kỳ thủ ${need.map((s) => SIDE_LABEL[s]).join(" và ")} xác nhận` : "Cả hai vắng mặt: không có kỳ thủ xác nhận");
       const key = a.side === "WHITE" ? "whiteConfirmedAt" : "blackConfirmedAt";
       if (m[key]) return fail(`Kỳ thủ ${SIDE_LABEL[a.side]} đã xác nhận rồi`);
       if (a.type === "DISPUTE") return { ok: true, audit: "DISPUTE", next: { ...m, status: "DISPUTED" } };
       const next = { ...m, [key]: now };
-      const both = !!next.whiteConfirmedAt && (!!next.blackConfirmedAt || !m.hasBlack);
-      return { ok: true, audit: a.side === "WHITE" ? "CONFIRM_WHITE" : "CONFIRM_BLACK", next: both && !m.requireTechnicalApproval ? { ...next, status: "OFFICIAL" } : next };
+      return { ok: true, audit: a.side === "WHITE" ? "CONFIRM_WHITE" : "CONFIRM_BLACK", next: !pendingConfirmers(next).length && !m.requireTechnicalApproval ? { ...next, status: "OFFICIAL" } : next };
     }
     case "REQUEST_EXCEPTION": {
       if (!["AWAITING_CONFIRMATION", "DISPUTED"].includes(m.status) || !m.result) {

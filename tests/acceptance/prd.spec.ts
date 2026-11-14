@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import { XMLParser } from "fast-xml-parser";
 import { RESULT_FROM_CODE, SM_CODE } from "../../src/lib/results";
 import type { ClientMatch } from "../../src/lib/matches";
+import { confirmers } from "../../src/lib/match-state";
 import { planPairing, planPlayers, ImportConflict } from "../../src/lib/imports";
 import { prisma } from "../../src/lib/db";
 import { parsePairingSheet, parsePlayersXml } from "../../src/lib/swiss-manager";
@@ -75,8 +76,8 @@ async function action(api: APIRequestContext, m: ClientMatch, a: object, status 
 }
 async function official(api: APIRequestContext, m: ClientMatch, result: ResultType = "WHITE_WIN") {
   m = await action(api, m, { type: "ENTER_RESULT", result });
-  m = await action(api, m, { type: "CONFIRM", side: "WHITE" });
-  return action(api, m, { type: "CONFIRM", side: "BLACK" });
+  for (const side of confirmers(result)) m = await action(api, m, { type: "CONFIRM", side });
+  return m;
 }
 async function loginPage(page: Page, api: APIRequestContext, path: string) {
   await page.context().addCookies((await api.storageState()).cookies); await page.goto(path);
@@ -263,12 +264,12 @@ test("02 — Tra cứu đủ 40 bàn: đúng quân Trắng/Đen, STT, tên và �
   await expect(page.locator(".record-match")).toHaveCount(40);
 });
 
-test("03 — Nhập đủ mã 1-0, 0-1, 1/2, 0-1F, 1-0F, 0-0F, BYE → AWAITING_CONFIRMATION", async ({ recorder, tid }) => {
+test("03 — Nhập đủ mã 1-0, 0-1, 1/2, 0-1F, 1-0F, 0-0F, BYE → AWAITING_CONFIRMATION (0-0F chính thức ngay)", async ({ recorder, tid }) => {
   const ms = await matches(recorder, tid);
   const codes = ["1-0", "0-1", "1/2", "0-1F", "1-0F", "0-0F"];
   for (let i = 0; i < codes.length; i++) {
     const m = await action(recorder, ms[i], { type: "ENTER_RESULT", result: RESULT_FROM_CODE[codes[i]] });
-    expect(m.status).toBe("AWAITING_CONFIRMATION"); expect(SM_CODE[m.result!]).toBe(codes[i]);
+    expect(m.status).toBe(codes[i] === "0-0F" ? "OFFICIAL" : "AWAITING_CONFIRMATION"); expect(SM_CODE[m.result!]).toBe(codes[i]); // 0-0F không còn ai xác nhận nên chính thức ngay
     expect(m.whiteConfirmedAt).toBeNull(); expect(m.blackConfirmedAt).toBeNull();
   }
   // Ván BYE chưa chốt (ví dụ TTKT vừa hủy): chỉ có kỳ thủ Trắng.
@@ -280,13 +281,14 @@ test("03 — Nhập đủ mã 1-0, 0-1, 1/2, 0-1F, 1-0F, 0-0F, BYE → AWAITING_
   await action(recorder, ms[7], { type: "ENTER_RESULT", result: "BYE" }, 409);
 });
 
-test("04 — Kiosk tuần tự: người thứ nhất vẫn chờ, người thứ hai mới OFFICIAL", async ({ page, recorder, tid }) => {
+test("04 — Kiosk: hòa thì hai kỳ thủ lần lượt xác nhận; thắng/thua chỉ người thua; một bên vắng thì bên có mặt", async ({ page, recorder, tid }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const first = (await matches(recorder, tid))[0];
   await loginPage(page, recorder, "/record");
   const select = page.getByRole("combobox", { name: "Giải đấu" }); if (await select.count()) await select.selectOption(tid);
   await page.getByRole("button").filter({ has: page.getByText("Bàn 1", { exact: true }) }).click();
-  await page.getByRole("button", { name: "1 - 0 Trắng thắng", exact: true }).click();
+  await page.getByRole("button", { name: "½ - ½ Hòa", exact: true }).click();
+  await expect(page.getByText("Người xác nhận: kỳ thủ Trắng rồi Đen", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Chuyển cho kỳ thủ xác nhận" }).click();
   await expect(page.getByText("Lượt 1: Kỳ thủ Trắng", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "XÁC NHẬN KẾT QUẢ", exact: true }).click();
@@ -297,6 +299,40 @@ test("04 — Kiosk tuần tự: người thứ nhất vẫn chờ, người th�
   await page.getByRole("button", { name: "XÁC NHẬN KẾT QUẢ", exact: true }).click();
   await expect.poll(async () => (await matches(recorder, tid))[0].status).toBe("OFFICIAL");
   m = (await matches(recorder, tid))[0]; expect(m.id).toBe(first.id); expect(m.blackConfirmedAt).not.toBeNull();
+  await page.getByRole("button", { name: "Trả máy cho trọng tài – Đóng" }).click();
+
+  // 1-0: chỉ người thua (Đen) xác nhận, không có lượt Trắng / màn hình đưa máy
+  await page.getByRole("button").filter({ has: page.getByText("Bàn 2", { exact: true }) }).click();
+  await page.getByRole("button", { name: "1 - 0 Trắng thắng", exact: true }).click();
+  await expect(page.getByText("Người xác nhận: kỳ thủ Đen", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Chuyển cho kỳ thủ xác nhận" }).click();
+  await expect(page.getByText("Kỳ thủ Đen", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Lượt d/)).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toContainText((await matches(recorder, tid))[1].black!.fullName);
+  await page.getByRole("button", { name: "XÁC NHẬN KẾT QUẢ", exact: true }).click();
+  await expect(page.getByText("Kết quả đã chính thức", { exact: true })).toBeVisible();
+  await expect.poll(async () => (await matches(recorder, tid))[1].status).toBe("OFFICIAL");
+  m = (await matches(recorder, tid))[1]; expect(m.whiteConfirmedAt).toBeNull(); expect(m.blackConfirmedAt).not.toBeNull();
+  await page.getByRole("button", { name: "Trả máy cho trọng tài – Đóng" }).click();
+
+  // API: người thắng / bên vắng không xác nhận thay được; bên có mặt xác nhận là đủ; cả hai vắng phải chờ TTKT
+  const ms = await matches(recorder, tid);
+  let lost = await action(recorder, ms[2], { type: "ENTER_RESULT", result: "BLACK_WIN" });
+  await action(recorder, lost, { type: "CONFIRM", side: "BLACK" }, 409);
+  await action(recorder, lost, { type: "DISPUTE", side: "BLACK" }, 409);
+  lost = await action(recorder, lost, { type: "CONFIRM", side: "WHITE" }); expect(lost.status).toBe("OFFICIAL");
+  let absent = await action(recorder, ms[3], { type: "ENTER_RESULT", result: "WHITE_FORFEIT" }); // Trắng vắng -> Đen xác nhận
+  await action(recorder, absent, { type: "CONFIRM", side: "WHITE" }, 409);
+  absent = await action(recorder, absent, { type: "CONFIRM", side: "BLACK" }); expect(absent.status).toBe("OFFICIAL");
+  // 0-0F qua giao diện: không có kiosk, chính thức ngay khi trọng tài lưu
+  await page.getByRole("button").filter({ has: page.getByText("Bàn 5", { exact: true }) }).click();
+  await page.getByRole("button", { name: /^0 - 0F/ }).click();
+  await expect(page.getByText("Cả hai vắng mặt: không cần kỳ thủ xác nhận, kết quả được ghi nhận ngay", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Lưu kết quả", exact: true }).click();
+  await expect(page.getByText("Kết quả đã chính thức. Muốn sửa cần Trọng tài kỹ thuật mở lại.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tiếp tục cho kỳ thủ xác nhận" })).toHaveCount(0);
+  await expect.poll(async () => (await matches(recorder, tid))[4].status).toBe("OFFICIAL");
+  const none = (await matches(recorder, tid))[4]; expect(none.result).toBe("DOUBLE_FORFEIT"); expect(none.whiteConfirmedAt).toBeNull(); expect(none.blackConfirmedAt).toBeNull();
 });
 
 test("05 — Không đồng ý → DISPUTED, dashboard cần xử lý, không công bố tỷ số", async ({ page, recorder, tech, tid }) => {
@@ -538,8 +574,7 @@ test("11 — Offline giữ expectedVersion qua reload; 409 không xác nhận nh
   const newer = await action(tech, m, { type: "EDIT_RESULT", result: "BLACK_WIN", mode: "CONFIRM", reason: "Yêu cầu xác nhận lại" });
   expect(newer.resultVersion).toBeGreaterThan(m.resultVersion);
   await action(recorder, m, { type: "CONFIRM", side: "WHITE" }, 409);
-  m = await action(recorder, newer, { type: "CONFIRM", side: "WHITE" });
-  m = await action(recorder, m, { type: "CONFIRM", side: "BLACK" }); expect(m.status).toBe("OFFICIAL");
+  m = await action(recorder, newer, { type: "CONFIRM", side: "WHITE" }); expect(m.status).toBe("OFFICIAL"); // 0-1: chỉ Trắng (người thua) xác nhận
 });
 
 test("12 — Re-import đổi cặp: matchId=null nhưng toàn bộ AuditLog vẫn thuộc giải/vòng/bàn và có UI", async ({ page, tech, recorder, tid }) => {
@@ -630,7 +665,7 @@ test("16 — Tùy chọn TTKT duyệt: đủ 2 xác nhận vẫn chờ, duyệt 
   await page.getByRole("button", { name: "Kết quả & công bố", exact: true }).click();
   let ms = await matches(recorder, tid);
   let first = await official(recorder, ms[0]);
-  expect(first.status).toBe("AWAITING_CONFIRMATION"); expect(first.whiteConfirmedAt).not.toBeNull(); expect(first.blackConfirmedAt).not.toBeNull();
+  expect(first.status).toBe("AWAITING_CONFIRMATION"); expect(first.whiteConfirmedAt).toBeNull(); expect(first.blackConfirmedAt).not.toBeNull(); // 1-0: người thua (Đen) xác nhận là đủ
   const beforePublish = first;
   let second = await official(recorder, ms[1], "DRAW"); expect(second.status).toBe("AWAITING_CONFIRMATION");
   let partial = await action(recorder, ms[2], { type: "ENTER_RESULT", result: "DRAW" });
@@ -917,7 +952,7 @@ test("19 — Admin kế thừa đầy đủ quyền TTKT: giải/import/kết qu
   let m = await action(admin, ms[0], { type: "EDIT_RESULT", result: "DRAW", mode: "EXCEPTION", reason: "Admin phân xử" }); expect(m.status).toBe("OFFICIAL");
   m = await action(admin, m, { type: "REOPEN", reason: "Admin đối chiếu" }); expect(m.status).toBe("REOPENED");
   m = await action(admin, m, { type: "EDIT_RESULT", result: "WHITE_WIN", mode: "CONFIRM", reason: "Xác nhận lại" });
-  m = await action(recorder, m, { type: "CONFIRM", side: "WHITE" }); m = await action(recorder, m, { type: "CONFIRM", side: "BLACK" });
+  m = await action(recorder, m, { type: "CONFIRM", side: "BLACK" });
   expect(m.status).toBe("AWAITING_CONFIRMATION");
   m = await action(admin, m, { type: "APPROVE_PUBLICATION" }); expect(m.status).toBe("OFFICIAL");
   let exception = await action(recorder, ms[1], { type: "ENTER_RESULT", result: "BLACK_FORFEIT" });

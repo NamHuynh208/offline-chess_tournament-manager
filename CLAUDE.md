@@ -27,7 +27,7 @@ Web app để Trọng tài cập nhật kết quả giải cờ vua USCC, tích 
   - mở màn hình trình chiếu; xuất file kết quả.
 - `RECORDING_ARBITER` (Trọng tài ghi kết quả):
   - tra cứu ván đấu trên điện thoại theo vòng / bàn / tên / mã kỳ thủ;
-  - nhập tỷ số, rồi đưa điện thoại của mình cho 2 kỳ thủ xác nhận **lần lượt** (Trắng rồi Đen, hoặc ngược lại).
+  - nhập tỷ số, rồi đưa điện thoại của mình cho kỳ thủ **cần xác nhận** (xem mục 2: người thua; hòa thì cả hai lần lượt).
   - Không được duyệt ngoại lệ, sửa kết quả đã OFFICIAL, hay mở lại.
 
 ## 2. Vòng đời kết quả (`Match.status`) — 5 trạng thái bắt buộc
@@ -37,16 +37,17 @@ Web app để Trọng tài cập nhật kết quả giải cờ vua USCC, tích 
 | `PENDING_RESULT` | Chưa có kết quả |
 | `AWAITING_CONFIRMATION` | Trọng tài đã nhập; lưu riêng Trắng đã xác nhận chưa (`whiteConfirmedAt`), Đen đã xác nhận chưa (`blackConfirmedAt`) |
 | `DISPUTED` | 1 trong 2 kỳ thủ bấm "Không đồng ý" → chuyển Trọng tài kỹ thuật xử lý; **không** công bố lên màn hình chiếu |
-| `OFFICIAL` | Cả 2 kỳ thủ đã xác nhận trên máy trọng tài **HOẶC** Trọng tài kỹ thuật duyệt ngoại lệ. Chỉ trạng thái này lên màn hình trình chiếu và vào file xuất (mặc định) |
+| `OFFICIAL` | Đủ xác nhận của các kỳ thủ cần xác nhận trên máy trọng tài **HOẶC** Trọng tài kỹ thuật duyệt ngoại lệ. Chỉ trạng thái này lên màn hình trình chiếu và vào file xuất (mặc định) |
 | `REOPENED` | TTKT mở lại kết quả đã chốt để sửa; phải lưu lịch sử, rồi yêu cầu xác nhận lại hoặc duyệt ngoại lệ |
 
 Chuyển trạng thái hợp lệ:
 - `PENDING_RESULT` → `AWAITING_CONFIRMATION` (nhập tỷ số; reset cả 2 xác nhận)
-- `AWAITING_CONFIRMATION` → `OFFICIAL` (bên thứ 2 xác nhận) | `DISPUTED` (một bên không đồng ý)
+- `AWAITING_CONFIRMATION` → `OFFICIAL` (đủ người cần xác nhận) | `DISPUTED` (một bên không đồng ý)
 - `DISPUTED` → `AWAITING_CONFIRMATION` (TTKT sửa, cần xác nhận lại) | `OFFICIAL` (TTKT duyệt ngoại lệ)
 - `OFFICIAL` → `REOPENED` (chỉ TTKT, bắt buộc lý do)
 - `REOPENED` → `AWAITING_CONFIRMATION` | `OFFICIAL` (duyệt ngoại lệ)
 - Sửa tỷ số ở bất kỳ bước nào phải xóa xác nhận cũ của cả 2 bên.
+- **Ai xác nhận** (`confirmers()` trong `src/lib/match-state.ts`, thay luật PRD "cả 2 xác nhận" theo yêu cầu 2026-11-14): thắng/thua → chỉ **người thua**; hòa → cả hai (Trắng rồi Đen); một bên vắng/xử thua (`1-0F`, `0-1F`) → **bên có mặt**; `BYE` → Trắng; `0-0F` → không ai: OFFICIAL ngay khi nhập (giải bật `requireTechnicalApproval` thì chờ APPROVE_PUBLICATION). Bên không thuộc danh sách không được CONFIRM/DISPUTE (409).
 - Tùy chọn `Tournament.requireTechnicalApproval` mặc định false giữ PRD. Nếu true, đủ xác nhận vẫn AWAITING_CONFIRMATION, TTKT dùng APPROVE_PUBLICATION (kiểm đủ xác nhận) mới OFFICIAL; duyệt ngoại lệ/BYE nhập bởi TTKT vẫn OFFICIAL. Không thêm trạng thái thứ 6.
 
 ## 3. Loại kết quả (`Match.result`) — không gộp chung

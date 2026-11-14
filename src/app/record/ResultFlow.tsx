@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CheckCircle2, Hand, ShieldAlert, WifiOff, XCircle } from "lucide-react";
 import type { ResultType } from "@prisma/client";
 import type { ClientMatch } from "@/lib/matches";
-import { readyToPublish, SIDE_LABEL, toState, type RecorderAction, type Side } from "@/lib/match-state";
+import { confirmers, pendingConfirmers, readyToPublish, SIDE_LABEL, toState, type RecorderAction, type Side } from "@/lib/match-state";
 import { RESULT_DISPLAY } from "@/lib/results";
 import { ConfirmMarks, PieceDot, PlayerLine, StatusBadge } from "./ui";
 
@@ -43,7 +43,11 @@ export default function ResultFlow({ match: m, brand, pendingSync, offline, disp
 
   const editable = ["PENDING_RESULT", "AWAITING_CONFIRMATION", "REOPENED"].includes(m.status);
   const awaitingPublication = readyToPublish(toState(m));
-  const canContinue = m.status === "AWAITING_CONFIRMATION" && !!m.result && !awaitingPublication;
+  // Người thua xác nhận; hòa cả hai (Trắng rồi Đen); một bên vắng thì bên có mặt; cả hai vắng thì không ai (TTKT duyệt)
+  const need = confirmers(m.result);
+  const pending = pendingConfirmers(m);
+  const canContinue = m.status === "AWAITING_CONFIRMATION" && pending.length > 0;
+  const chosenNeed = confirmers(chosen);
   const canRequestException = ["AWAITING_CONFIRMATION", "DISPUTED"].includes(m.status) && !!m.result;
   const label = `Bàn ${m.board}`;
 
@@ -67,7 +71,7 @@ export default function ResultFlow({ match: m, brand, pendingSync, offline, disp
         {awaitingPublication && <Note tone="green">Đã đủ xác nhận kỳ thủ — chờ Trọng tài kỹ thuật duyệt công bố.</Note>}
 
         {canContinue && (
-          <BigButton className="bg-sky-600 text-white" onClick={() => go(m.whiteConfirmedAt ? "handoff" : "WHITE")}>
+          <BigButton className="bg-sky-600 text-white" onClick={() => go(pending[0] === "BLACK" && need.length > 1 ? "handoff" : pending[0])}>
             Tiếp tục cho kỳ thủ xác nhận
           </BigButton>
         )}
@@ -109,9 +113,10 @@ export default function ResultFlow({ match: m, brand, pendingSync, offline, disp
             <div className="mt-1 text-xl font-semibold">{RESULT_DISPLAY[chosen].text}</div>
           </div>
         </div>
+        <p className="text-center font-semibold text-slate-700">{chosenNeed.length ? `Người xác nhận: kỳ thủ ${chosenNeed.map((s) => SIDE_LABEL[s]).join(" rồi ")}` : "Cả hai vắng mặt: không cần kỳ thủ xác nhận, kết quả được ghi nhận ngay"}</p>
         {error && <Note tone="red">{error}</Note>}
-        <BigButton className="bg-sky-600 text-white" onClick={() => run({ type: "ENTER_RESULT", result: chosen }, `${label}: nhập ${RESULT_DISPLAY[chosen].score}`, "WHITE")}>
-          <Hand size={24} /> Chuyển cho kỳ thủ xác nhận
+        <BigButton className="bg-sky-600 text-white" onClick={() => run({ type: "ENTER_RESULT", result: chosen }, `${label}: nhập ${RESULT_DISPLAY[chosen].score}`, chosenNeed[0] ?? "detail")}>
+          <Hand size={24} /> {chosenNeed.length ? "Chuyển cho kỳ thủ xác nhận" : "Lưu kết quả"}
         </BigButton>
         <button onClick={() => go("detail")} className="h-14 rounded-sm bg-slate-100 font-semibold text-slate-700">
           Chọn lại
@@ -125,11 +130,12 @@ export default function ResultFlow({ match: m, brand, pendingSync, offline, disp
       <PlayerTurn
         key={side}
         side={side}
+        turn={need.length > 1 ? `Lượt ${need.indexOf(side) + 1}: ` : ""}
         name={p.fullName}
         sno={p.startNo}
         result={m.result}
         error={error}
-        onConfirm={() => run({ type: "CONFIRM", side }, `${label}: ${SIDE_LABEL[side]} xác nhận`, side === "WHITE" && m.black ? "handoff" : "done")}
+        onConfirm={() => run({ type: "CONFIRM", side }, `${label}: ${SIDE_LABEL[side]} xác nhận`, side === "WHITE" && need.includes("BLACK") ? "handoff" : "done")}
         onDispute={() => run({ type: "DISPUTE", side }, `${label}: ${SIDE_LABEL[side]} không đồng ý`, "done")}
         onExit={() => confirm("Thoát chế độ xác nhận? Ván vẫn ở trạng thái chờ xác nhận.") && onClose()}
       />
@@ -158,7 +164,7 @@ export default function ResultFlow({ match: m, brand, pendingSync, offline, disp
         <div className="text-3xl font-black uppercase">
           {m.status === "OFFICIAL"
             ? pendingSync
-              ? "Hai kỳ thủ đã xác nhận"
+              ? "Kỳ thủ đã xác nhận"
               : "Kết quả đã chính thức"
             : m.status === "DISPUTED"
               ? "Có bất đồng"
@@ -173,7 +179,7 @@ export default function ResultFlow({ match: m, brand, pendingSync, offline, disp
             : m.status === "OFFICIAL"
               ? pendingSync
                 ? "Kết quả thành chính thức khi máy đồng bộ xong."
-                : "Cảm ơn hai kỳ thủ."
+                : "Cảm ơn kỳ thủ."
               : m.exceptionReason
                 ? `Lý do: ${m.exceptionReason}`
                  : awaitingPublication ? "Đã đủ xác nhận kỳ thủ. Kết quả chỉ lên máy chiếu sau khi TTKT duyệt công bố." : "Kiểm tra lại trạng thái ván trong danh sách."}
@@ -232,6 +238,7 @@ function Kiosk({ children }: { children: React.ReactNode }) {
 
 function PlayerTurn(props: {
   side: Side;
+  turn: string; // "Lượt 1: " khi hòa (2 người xác nhận), rỗng khi chỉ 1 người
   name: string;
   sno: number | null;
   result: ResultType | null;
@@ -258,7 +265,7 @@ function PlayerTurn(props: {
     <div className={`kiosk-turn flex min-h-dvh flex-col gap-5 ${dark ? "bg-slate-900 text-white" : "bg-white text-slate-900"}`}>
       <div className="flex items-center justify-between">
         <span className={`rounded-sm px-3 py-1 text-sm font-bold uppercase ${dark ? "bg-white text-slate-900" : "bg-slate-900 text-white"}`}>
-          Lượt {side === "WHITE" ? "1" : "2"}: Kỳ thủ {SIDE_LABEL[side]}
+          {props.turn}Kỳ thủ {SIDE_LABEL[side]}
         </span>
         <button onClick={props.onExit} className="px-2 py-1 text-sm opacity-50">
           Thoát

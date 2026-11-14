@@ -1,6 +1,6 @@
 // Chạy trong npm test — vòng đời kết quả (FR-04..06)
 import assert from "node:assert/strict";
-import { applyAction, parseAction, parseTechnicalAction, type MatchState, type RecorderAction } from "../src/lib/match-state";
+import { applyAction, confirmers, parseAction, parseTechnicalAction, readyToPublish, type MatchState, type RecorderAction } from "../src/lib/match-state";
 import { DEFAULT_PROJECTOR_SETTINGS, hasImportedPoints, parseProjectorSettings, projectorPages, projectorScore } from "../src/lib/projector";
 import type { ClientMatch } from "../src/lib/matches";
 import { textOn } from "../src/lib/colors";
@@ -47,9 +47,43 @@ test("Một bên không đồng ý -> DISPUTED, giữ xác nhận của bên kia
 test("Nhập lại KQ xóa xác nhận cũ; OFFICIAL không sửa được", () => {
   const re = run(entered, { type: "CONFIRM", side: "WHITE" }, { type: "ENTER_RESULT", result: "WHITE_WIN" });
   assert.equal(re.whiteConfirmedAt, null);
-  const off = run(re, { type: "CONFIRM", side: "WHITE" }, { type: "CONFIRM", side: "BLACK" });
+  const off = run(re, { type: "CONFIRM", side: "BLACK" });
+  assert.equal(off.status, "OFFICIAL");
   assert.match(err(off, { type: "ENTER_RESULT", result: "DRAW" }), /Chính thức/);
   assert.match(err(off, { type: "REQUEST_EXCEPTION", reason: "x" }), /chưa chính thức/);
+});
+test("Ai xác nhận: người thua; hòa cả hai; một bên vắng thì bên có mặt; cả hai vắng chỉ TTKT duyệt", () => {
+  const cases = { WHITE_WIN: ["BLACK"], WHITE_FORFEIT: ["BLACK"], BLACK_WIN: ["WHITE"], BLACK_FORFEIT: ["WHITE"], DRAW: ["WHITE", "BLACK"], DOUBLE_FORFEIT: [] } as const;
+  for (const [result, need] of Object.entries(cases) as [keyof typeof cases, readonly ("WHITE" | "BLACK")[]][]) {
+    assert.deepEqual(confirmers(result), need);
+    let m = run(fresh, { type: "ENTER_RESULT", result });
+    if (!need.length) { assert.equal(m.status, "OFFICIAL"); continue; } // 0-0F: không ai xác nhận, chính thức ngay khi nhập
+    for (const side of ["WHITE", "BLACK"] as const) {
+      if (need.includes(side)) continue;
+      // bên không cần xác nhận (người thắng / bên vắng) không được xác nhận hay phản đối thay
+      assert.match(err(m, { type: "CONFIRM", side }), /chỉ cần kỳ thủ/);
+      assert.match(err(m, { type: "DISPUTE", side }), /chỉ cần kỳ thủ/);
+    }
+    need.forEach((side, i) => {
+      assert.equal(m.status, "AWAITING_CONFIRMATION", `${result} trước lượt ${i + 1}`);
+      m = run(m, { type: "CONFIRM", side });
+    });
+    assert.equal(m.status, "OFFICIAL", result);
+  }
+  // người thua không đồng ý -> bất đồng
+  assert.equal(run(fresh, { type: "ENTER_RESULT", result: "WHITE_WIN" }, { type: "DISPUTE", side: "BLACK" }).status, "DISPUTED");
+  // 0-0F khi giải bật TTKT duyệt trước: không tự chính thức, chờ duyệt công bố; không ai xác nhận/phản đối được
+  const both = run({ ...fresh, requireTechnicalApproval: true }, { type: "ENTER_RESULT", result: "DOUBLE_FORFEIT" });
+  assert.equal(both.status, "AWAITING_CONFIRMATION"); assert.equal(readyToPublish(both), true);
+  assert.match(err(both, { type: "CONFIRM", side: "WHITE" }), /không có kỳ thủ xác nhận/);
+  const ok = applyAction(both, { type: "APPROVE_PUBLICATION" }, T, "TECHNICAL_ARBITER");
+  assert.ok(ok.ok); assert.equal(ok.next.status, "OFFICIAL");
+  // TTKT sửa thành 0-0F ở chế độ "xác nhận lại" cũng chính thức ngay vì không còn ai để xác nhận
+  const edited = applyAction({ ...fresh, status: "DISPUTED", result: "DRAW" }, { type: "EDIT_RESULT", result: "DOUBLE_FORFEIT", mode: "CONFIRM", reason: "Cả hai vắng" }, T, "TECHNICAL_ARBITER");
+  assert.ok(edited.ok); assert.equal(edited.next.status, "OFFICIAL");
+  // chế độ TTKT duyệt công bố: 1 xác nhận của người thua là "đủ"
+  const gated = run({ ...fresh, requireTechnicalApproval: true }, { type: "ENTER_RESULT", result: "BLACK_WIN" }, { type: "CONFIRM", side: "WHITE" });
+  assert.equal(gated.status, "AWAITING_CONFIRMATION"); assert.equal(readyToPublish(gated), true);
 });
 test("BYE chỉ dùng cho ván không có Đen; chỉ cần Trắng xác nhận", () => {
   assert.match(err(fresh, { type: "ENTER_RESULT", result: "BYE" }), /không chọn được BYE/);

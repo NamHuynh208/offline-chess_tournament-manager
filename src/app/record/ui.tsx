@@ -1,6 +1,6 @@
 import type { MatchStatus } from "@prisma/client";
 import type { ClientMatch } from "@/lib/matches";
-import type { Side } from "@/lib/match-state";
+import { confirmers, type Side } from "@/lib/match-state";
 import { STATUS_LABEL } from "@/lib/results";
 export { textOn } from "@/lib/colors";
 
@@ -49,10 +49,12 @@ export function ConfirmMarks({ m }: { m: ClientMatch }) {
       {label}: {at ? "✓ đã xác nhận" : "chưa xác nhận"}
     </span>
   );
+  const need = confirmers(m.result);
   return (
     <div className="flex flex-wrap gap-x-4 text-sm font-medium">
-      {mark("Trắng", m.whiteConfirmedAt)}
-      {m.black && mark("Đen", m.blackConfirmedAt)}
+      {need.includes("WHITE") && mark("Trắng", m.whiteConfirmedAt)}
+      {need.includes("BLACK") && mark("Đen", m.blackConfirmedAt)}
+      {!need.length && <span className="text-slate-500">Không có kỳ thủ xác nhận — chờ TTKT duyệt</span>}
     </div>
   );
 }
