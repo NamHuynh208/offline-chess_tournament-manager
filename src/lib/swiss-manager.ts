@@ -87,6 +87,11 @@ const parsePoints = (v: string | undefined) => {
 };
 
 const COPYRIGHT = /^(Chương\s*trình\s*Swiss-Manager|Mail:\s*h\.herzog)/i;
+/** Dòng trống hoặc chân trang Swiss-Manager (bản quyền, "Bạn có thể xem chi tiết... chess-results.com"): chỉ có chữ ở cột đầu */
+const isFooter = (cells: string[]) => {
+  const filled = cells.filter(Boolean);
+  return !filled.length || COPYRIGHT.test(filled[0]) || (filled.length === 1 && cells[0] === filled[0] && !/^\d+$/.test(filled[0]));
+};
 const BYE_NAME = /^(|bye|miễn đấu|không đấu|spielfrei|-+)$/i;
 
 export function parsePairingSheet(data: Uint8Array, opts: { headerRow?: number; columns?: Partial<ColumnMap> } = {}) {
@@ -146,8 +151,7 @@ export function parsePairingSheet(data: Uint8Array, opts: { headerRow?: number; 
   for (let i = headerIdx + 1; i < rows.length; i++) {
     const r = rows[i];
     const cells = r.map(normName);
-    const first = cells.find((c) => c !== "");
-    if (first === undefined || COPYRIGHT.test(first)) continue;
+    if (isFooter(cells)) continue;
 
     const row = excelRow(i);
     const rowErrors: Issue[] = [];
@@ -157,12 +161,13 @@ export function parsePairingSheet(data: Uint8Array, opts: { headerRow?: number; 
       rowErrors.push({ row, column: `${colName(columns[k])} (${COLUMN_LABEL[k]})`, message: v ? `Không phải số nguyên dương: "${v}"` : "Ô trống" });
       return 0;
     };
-    const board = int("board");
+    const rawBlackName = cells[columns.blackName] ?? "";
+    const isBye = (cells[columns.blackSNo] ?? "") === "" && BYE_NAME.test(rawBlackName);
+    // Swiss-Manager để trống ô Bàn ở dòng miễn đấu: tạm 0, gán số bàn kế tiếp sau khi đọc hết
+    const board = isBye && !cells[columns.board] ? 0 : int("board");
     const whiteSNo = int("whiteSNo");
     const whiteName = cells[columns.whiteName] ?? "";
     if (!whiteName) rowErrors.push({ row, column: `${colName(columns.whiteName)} (White)`, message: "Thiếu tên kỳ thủ Trắng" });
-    const rawBlackName = cells[columns.blackName] ?? "";
-    const isBye = (cells[columns.blackSNo] ?? "") === "" && BYE_NAME.test(rawBlackName);
     const blackSNo = isBye ? null : int("blackSNo");
     const blackName = isBye ? null : rawBlackName;
     if (!isBye && !blackName) rowErrors.push({ row, column: `${colName(columns.blackName)} (Black)`, message: "Thiếu tên kỳ thủ Đen" });
@@ -190,6 +195,12 @@ export function parsePairingSheet(data: Uint8Array, opts: { headerRow?: number; 
         blackName,
         blackPoints: pts.length >= 2 && !isBye ? parsePoints(cells[pts[pts.length - 1]]) : null,
       });
+  }
+  let lastBoard = Math.max(0, ...boards.keys());
+  for (const p of pairings) {
+    if (p.board) continue;
+    p.board = ++lastBoard;
+    warnings.push({ row: p.row, message: `Dòng miễn đấu của "${p.whiteName}" không có số bàn trong file, tự gán Bàn ${p.board}` });
   }
   if (!pairings.length && !errors.length) errors.push({ message: "Không có ván đấu nào sau dòng tiêu đề" });
 
@@ -245,10 +256,9 @@ export function parseStandingsSheet(data: Uint8Array) {
   for (const r of rows.slice(0, headerIdx)) {
     const text = r.map(normName).filter(Boolean).join(" ");
     const m = text.match(/\b(?:ván|round)\s+(\d+)/i);
-    if (m) {
-      title = text;
-      round = Number(m[1]);
-    }
+    // "Xếp hạng sau ván 3" (tạm thời) hoặc "Xếp hạng sau cùng" (chung cuộc, không có số ván)
+    if (m || /xếp hạng|rank|standing/i.test(text)) title = text;
+    if (m) round = Number(m[1]);
   }
 
   const standings: StandingRow[] = [];
@@ -256,8 +266,7 @@ export function parseStandingsSheet(data: Uint8Array) {
   let lastRank = 0;
   for (let i = headerIdx + 1; i < rows.length; i++) {
     const cells = rows[i].map(normName);
-    const first = cells.find((c) => c !== "");
-    if (first === undefined || COPYRIGHT.test(first)) continue;
+    if (isFooter(cells)) continue;
     const row = excelRow(i);
     const rowErrors: Issue[] = [];
     const rankText = cells[col.rank] ?? "";

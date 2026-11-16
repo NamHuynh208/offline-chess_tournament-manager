@@ -10,7 +10,7 @@ import bcrypt from "bcryptjs";
 
 const require = createRequire(import.meta.url);
 async function main() {
-  const temp = mkdtempSync(join(process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Temp", "opencode") : tmpdir(), "uscc-seed-test-"));
+  const temp = mkdtempSync(join(tmpdir(), "uscc-seed-test-"));
   const env = { ...process.env, DATABASE_URL: `file:${join(temp, "seed.db").replaceAll("\\", "/")}`, SEED_ADMIN_PASSWORD: "", SEED_ARBITER_PASSWORD: "", SEED_DEFAULT_TOURNAMENT: "false" };
   const db = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
   const seed = (extra = {}) => {

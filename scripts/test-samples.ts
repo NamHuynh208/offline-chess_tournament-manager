@@ -133,6 +133,36 @@ test("XLS xếp hạng: báo lỗi dòng/cột (hạng đầu trống, điểm s
   assert.deepEqual([en.round, en.tiebreakLabels, en.rows[0].points], [7, ["TB1", "TB2"], "6½"]);
   assert.match(parseStandingsSheet(sheetBytes([["Bàn", "White"]])).errors[0].message, /tiêu đề bảng xếp hạng/);
 });
+// Cấu trúc file thật của giải (11/2026): dòng miễn đấu trống ô Bàn, thêm dòng chân trang chess-results, xếp hạng chung cuộc nhiều hệ số phụ
+const FOOTER = [
+  ["Chương trìnhSwiss-Manager được phát triển và bản quyền © của DI.Heinz Herzog, 1130 Vienna Jodlgasse 7/4/10,"],
+  ["Mail:h.herzog@swiss-manager.at, Trang chủ http://swiss-manager.at, Người dùng:CLB, 05.06.2026"],
+  ["Bạn có thể xem chi tiết kết quả giải trên http://chess-results.com"],
+];
+test("XLS bốc thăm thật: miễn đấu trống ô Bàn được gán bàn kế tiếp, bỏ cả 3 dòng chân trang", () => {
+  const p = parsePairingSheet(sheetBytes([["Giải Chào mừng 20/11"], [], ["Ván 1 "], [], H,
+    [1, 19, "A", "0", "", "0", "B", 1], [2, 2, "C", "0", "", "0", "D", 20],
+    ["", 16, "E", "0", "", "", "Miễn đấu", ""], [], ...FOOTER]));
+  assert.deepEqual(p.errors, []);
+  assert.equal(p.round, 1);
+  assert.deepEqual(p.rows.map((r) => r.board), [1, 2, 3]);
+  assert.deepEqual(p.rows[2], { row: 8, board: 3, whiteSNo: 16, whiteName: "E", whitePoints: 0, blackSNo: null, blackName: null, blackPoints: null });
+  assert.match(p.warnings[0].message, /tự gán Bàn 3/);
+  // dòng thường thiếu số bàn vẫn là lỗi
+  assert.deepEqual(parsePairingSheet(sheetBytes([H, ["", 1, "A", 0, "", 0, "B", 2]])).errors.map((e) => e.column), ["A (Bàn)"]);
+});
+test("XLS xếp hạng thật: 'Xếp hạng sau cùng' (không có số ván), 5 hệ số phụ, CLB tên dài, dòng trống + chân trang cuối file", () => {
+  const s = parseStandingsSheet(sheetBytes([["Giải Chào mừng 20/11"], [], ["Xếp hạng sau cùng"], [],
+    ["Hạng", "STT", "Tên", "LĐ", "CLB", "Điểm", "DE", "BH:GP", "WIN:MP/P", "BWG:MP", "BPG:MP"],
+    [1, 15, "A", "VLH", "Vật Lý - Vật Lý Kỹ Thuật", "6½", "0", "35", "6", "3", "4"],
+    [2, 9, "B", "FIT", "Công Nghệ Thông Tin", "0", "0", "0", "0", "0", "0"], ["", 11, "C", "TTH", "Toán - Tin Học", "0", "0", "0", "0", "0", "0"],
+    [], [], ...FOOTER]));
+  assert.deepEqual(s.errors, []);
+  assert.equal(s.title, "Xếp hạng sau cùng"); assert.equal(s.round, null);
+  assert.deepEqual(s.tiebreakLabels, ["DE", "BH:GP", "WIN:MP/P", "BWG:MP", "BPG:MP"]);
+  assert.deepEqual(s.rows.map((r) => [r.rank, r.club, r.points]), [[1, "Vật Lý - Vật Lý Kỹ Thuật", "6½"], [2, "Công Nghệ Thông Tin", "0"], [2, "Toán - Tin Học", "0"]]);
+  assert.deepEqual(s.rows[0].tiebreaks, ["0", "35", "6", "3", "4"]);
+});
 test("Projector: chế độ xem chỉ nhận boards/standings từ localStorage", () => {
   assert.equal(parseProjectorSettings({ view: "standings" }).view, "standings");
   assert.equal(parseProjectorSettings({ view: "<script>" }).view, "boards");

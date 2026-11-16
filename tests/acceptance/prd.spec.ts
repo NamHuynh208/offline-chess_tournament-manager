@@ -1113,3 +1113,47 @@ test("22 — Bảng xếp hạng Swiss-Manager: nhập UI preview/commit, ghi đ
   expect((await tech.delete(`/api/tournaments/${tid}`, { data: { confirmName: t.name } })).ok()).toBeTruthy();
   expect(await db.standings.count({ where: { tournamentId: tid } })).toBe(0);
 });
+
+test("23 — File thật Swiss-Manager: bốc thăm có miễn đấu trống ô Bàn + chân trang chess-results; xếp hạng chung cuộc 5 hệ số phụ hiển thị đủ cột", async ({ page, tech }) => {
+  const footer = [["Chương trìnhSwiss-Manager được phát triển và bản quyền © của DI.Heinz Herzog, 1130 Vienna Jodlgasse 7/4/10,"], ["Mail:h.herzog@swiss-manager.at, Trang chủ http://swiss-manager.at, Người dùng:CLB, 05.06.2026"], ["Bạn có thể xem chi tiết kết quả giải trên http://chess-results.com"]];
+  const created = await tech.post("/api/tournaments", { data: { name: `File thật ${randomUUID()}`, totalRounds: 7 } });
+  const tid = (await created.json()).id;
+  const n = 35, clubs = ["Vật Lý - Vật Lý Kỹ Thuật", "Khoa Học Và Công Nghệ Vật Lí", "Công Nghệ Thông Tin", "Điện tử Viễn thông", "Môi Trường"];
+  const name = (i: number) => `Nguyễn Trần Kỳ Thủ Số ${i}`;
+  const boards = Array.from({ length: 17 }, (_, i) => [i + 1, i + 1, name(i + 1), "0", "", "0", name(i + 19), i + 19]);
+  const pairing = sheet([["Giải Chào mừng 20/11"], [], ["Ván 1 "], [], header, ...boards, ["", 18, name(18), "0", "", "", "Miễn đấu", ""], [], ...footer]);
+  const preview = await upload(tech, tid, "pairing", pairing, "preview", "boc-tham.xlsx");
+  expect(preview.errors).toEqual([]); expect(preview.summary.boards).toBe(18);
+  expect(preview.warnings.map((w: { message: string }) => w.message).join()).toContain("tự gán Bàn 18");
+  await upload(tech, tid, "pairing", pairing, "commit", "boc-tham.xlsx");
+  const ms = await matches(tech, tid, 1);
+  expect(ms).toHaveLength(18);
+  expect(ms[17]).toMatchObject({ board: 18, black: null, status: "OFFICIAL", result: "BYE" });
+
+  const standings = sheet([["Giải Chào mừng 20/11"], [], ["Xếp hạng sau cùng"], [],
+    ["Hạng", "STT", "Tên", "LĐ", "CLB", "Điểm", "DE", "BH:GP", "WIN:MP/P", "BWG:MP", "BPG:MP"],
+    ...Array.from({ length: n }, (_, i) => [i === n - 1 ? "" : i + 1, i + 1, name(i + 1), "VLH", clubs[i % clubs.length], i ? String(Math.max(0, 6 - Math.floor(i / 5))) : "6½", "0", i % 2 ? "31.5" : "35", "6", "3", "4"]),
+    [], [], [], ...footer]);
+  const sp = await upload(tech, tid, "standings", standings, "commit", "xep-hang.xlsx");
+  expect(sp.title).toBe("Xếp hạng sau cùng"); expect(sp.rows).toHaveLength(n);
+
+  for (const size of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(size);
+    await loginPage(page, tech, `/projector/${tid}?view=standings`);
+    const table = page.getByRole("table", { name: "Bảng xếp hạng cột 1" });
+    await expect(table).toBeVisible();
+    await expect(page.getByText("Xếp hạng sau cùng", { exact: true })).toBeVisible();
+    await expect(page.getByRole("table", { name: /Bảng xếp hạng cột/ }).getByRole("row")).toHaveCount(2 + n);
+    for (const l of ["DE", "BH:GP", "WIN:MP/P", "BWG:MP", "BPG:MP"]) await expect(table.getByRole("columnheader", { name: l, exact: true })).toBeVisible();
+    // mọi tiêu đề vừa ô; tên kỳ thủ không bị ép về 0 và không bị cắt; bảng không tràn ngang/dọc
+    const clipped = await page.locator(".projector-table th").evaluateAll((ths) => ths.filter((th) => th.scrollWidth > th.clientWidth + 1).map((th) => th.textContent));
+    expect(clipped).toEqual([]);
+    const names = await page.locator(".projector-table tbody .projector-player").evaluateAll((tds) => tds.map((td) => ({ w: td.clientWidth, cut: td.scrollWidth > td.clientWidth + 1 })));
+    expect(Math.min(...names.map((x) => x.w))).toBeGreaterThan(120); expect(names.filter((x) => x.cut)).toEqual([]);
+    const area = await page.getByTestId("projector-boards").evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight }));
+    expect(area.sw).toBeLessThanOrEqual(area.cw + 1); expect(area.sh).toBeLessThanOrEqual(area.ch + 1);
+    const rowBox = await table.getByRole("row").nth(1).boundingBox(); const tableBox = await table.boundingBox();
+    expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(tableBox!.x + tableBox!.width + 1);
+    await page.screenshot({ path: `test-results/acceptance/standings-real-${size.width}.png` });
+  }
+});

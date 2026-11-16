@@ -64,10 +64,19 @@ export default function Projector({ tournamentId, initialView }: { tournamentId:
   const headerHeight = Math.max(32, desiredFont * 1.55);
   const rowHeight = settings.scroll ? Math.max(44 * scale, (boardSpace.height - headerHeight) / rows) : Math.max(1, (boardSpace.height - headerHeight) / rows);
   const dense = rows > 14;
-  const font = settings.scroll ? desiredFont : Math.min(desiredFont, rowHeight * (showStandings ? 0.8 : dense ? 0.64 : 0.4), columnWidth / (points ? 30 : 26)); // xếp hạng luôn 1 dòng/người nên dùng được 80% chiều cao dòng
+  // Bảng xếp hạng: bề rộng cột tính bằng em theo nội dung thật (Hạng, [Kỳ thủ = phần còn lại], CLB dài nhất tối đa 10em, Điểm, từng hệ số phụ)
+  const standingRows = standings?.rows ?? [];
+  const standingEms = [3.2, 0, Math.min(10, Math.max(3, ...standingRows.map((r) => (r.club ?? "").length * 0.55))), 3.4,
+    ...(standings?.tiebreakLabels ?? []).map((l, i) => Math.max(2, l.length * 0.72, ...standingRows.map((r) => (r.tiebreaks[i] ?? "").length * 0.6)))];
+  // File nhiều hệ số phụ / tên CLB dài: thu chữ để mọi cột + đủ chỗ cho tên kỳ thủ dài nhất (tối đa 17em) vừa bề ngang (trước đây cột tên bị ép về 0)
+  const nameEm = Math.min(17, Math.max(8, ...standingRows.map((r) => r.name.length * 0.62)));
+  const standingsFit = (columnWidth - 8 * standingEms.length) / (standingEms.reduce((a, b) => a + b, 0) + nameEm);
+  const font = showStandings
+    ? Math.min(desiredFont, standingsFit, settings.scroll ? Infinity : rowHeight * 0.8) // xếp hạng luôn 1 dòng/người nên dùng được 80% chiều cao dòng
+    : settings.scroll ? desiredFont : Math.min(desiredFont, rowHeight * (dense ? 0.64 : 0.4), columnWidth / (points ? 30 : 26));
   const gridColumns = showStandings
-    // cột ngắn rộng theo cỡ chữ đang chiếu (không theo %) để "Hạng"/"Điểm"/hệ số phụ không bị cắt khi chữ thu nhỏ
-    ? [3.6, 0, 5, 3.8, ...(standings?.tiebreakLabels ?? []).map((l) => Math.max(3.6, l.length * 0.7 + 1.2))].map((em) => (em ? `calc(var(--board-font) * ${em})` : "minmax(0,1fr)")).join(" ")
+    // +8px = padding ngang của ô, để tiêu đề không bị cắt khi chữ thu nhỏ
+    ? standingEms.map((em) => (em ? `calc(var(--board-font) * ${em} + 8px)` : "minmax(0,1fr)")).join(" ")
     : points ? "6% minmax(0,1fr) 8% 15% 8% minmax(0,1fr)" : "6% minmax(0,1fr) 19% minmax(0,1fr)";
   const officialCount = matches.filter((m) => m.status === "OFFICIAL").length;
   useEffect(() => {
@@ -105,7 +114,7 @@ export default function Projector({ tournamentId, initialView }: { tournamentId:
           <div className="projector-sync min-w-0 text-right"><SyncStatus lastSync={lastSync} error={error} timezone={t?.timezone ?? "Asia/Ho_Chi_Minh"} /><p className="mt-1 text-xs text-muted">Trang {activePage + 1}/{pages.length}</p></div>
         </header>
         <div ref={boardsRef} data-testid="projector-boards" className={`projector-board-area min-h-0 flex-1 ${settings.scroll ? "overflow-y-auto" : "overflow-hidden"}`}>
-          {visible.length > 0 ? <div className="grid min-h-full gap-4" style={{ gridTemplateColumns: `repeat(${settings.columns}, minmax(0, 1fr))`, height: settings.scroll ? `${Math.max(boardSpace.height, rows * rowHeight + headerHeight)}px` : "100%", "--table-header-height": `${headerHeight}px`, "--board-font": `${font}px`, "--score-font": `${settings.scroll ? desiredFont * 1.2 : Math.min(font * 1.2, rowHeight * 0.68)}px` } as CSSProperties}>
+          {visible.length > 0 ? <div className="grid min-h-full gap-4" style={{ gridTemplateColumns: `repeat(${settings.columns}, minmax(0, 1fr))`, height: settings.scroll ? `${Math.max(boardSpace.height, rows * rowHeight + headerHeight)}px` : "100%", "--table-header-height": `${headerHeight}px`, "--board-font": `${font}px`, "--score-font": `${settings.scroll ? (showStandings ? font : desiredFont) * 1.2 : Math.min(font * 1.2, rowHeight * 0.68)}px` } as CSSProperties}>
             {Array.from({ length: settings.columns }, (_, i) => visible.slice(i * rows, (i + 1) * rows)).map((column, i) => showStandings ? <table key={i} className={`projector-table text-left ${dense ? "projector-dense" : ""}`} aria-label={`Bảng xếp hạng cột ${i + 1}`}>
               <thead><tr style={{ gridTemplateColumns: gridColumns }}><th className="text-center">Hạng</th><th>Kỳ thủ</th><th>CLB</th><th className="text-center">Điểm</th>{standings?.tiebreakLabels.map((l) => <th key={l} className="text-center">{l}</th>)}</tr></thead>
               <tbody style={{ gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>{(column as StandingRow[]).map((r) => <tr key={r.row} style={{ gridTemplateColumns: gridColumns }}><td className="projector-board-number text-center">{r.rank}</td><td title={r.name} className="projector-player font-semibold">{r.name}</td><td title={r.club ?? ""}>{r.club ?? ""}</td><td className="text-center"><strong className="projector-result">{r.points}</strong></td>{r.tiebreaks.map((v, j) => <td key={j} className="projector-points">{v}</td>)}</tr>)}</tbody>

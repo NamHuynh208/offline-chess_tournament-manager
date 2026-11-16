@@ -39,7 +39,7 @@ assert.equal(safeDeployPath(".env.example"), true);
 console.log("✔ Cấu hình deployment: PM2 loopback/production, Nginx stream/upload, trình tự deploy/backup — PASS");
 
 async function testPackage() {
-  const temp = mkdtempSync(join(process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Temp", "opencode") : tmpdir(), "uscc-package-test-"));
+  const temp = mkdtempSync(join(tmpdir(), "uscc-package-test-"));
   try {
     for (const p of ["prisma", "public", "scripts", "src", "node_modules", "test-results"]) mkdirSync(join(temp, p));
     for (const p of ["package.json", "package-lock.json", "deploy.sh", "scripts/redeploy-server.sh", "prisma/schema.prisma", ".env.example", ".env", "prisma/prod.db", "prisma/prod.db.backup", "public/accidental.db-journal", "src/.env.production", "node_modules/secret.txt", "test-results/report.txt"]) writeFileSync(join(temp, p), "test");

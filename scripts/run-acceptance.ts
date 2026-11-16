@@ -1,6 +1,7 @@
 // Chỉ chạy trên DB tạm do script tạo, tuyệt đối không dùng DATABASE_URL của dự án.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
@@ -9,7 +10,7 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const require = createRequire(import.meta.url);
-const temp = mkdtempSync(join(process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Temp", "opencode") : process.cwd(), "uscc-acceptance-"));
+const temp = mkdtempSync(join(tmpdir(), "uscc-acceptance-"));
 const databaseUrl = `file:${join(temp, "test.db").replaceAll("\\", "/")}`;
 const password = randomBytes(18).toString("hex");
 const env = { ...process.env, DATABASE_URL: databaseUrl, SESSION_SECRET: randomBytes(48).toString("hex"), TEST_DATABASE_URL: databaseUrl, TEST_PASSWORD: password };

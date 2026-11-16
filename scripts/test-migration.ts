@@ -9,7 +9,7 @@ import { PrismaClient } from "@prisma/client";
 const require = createRequire(import.meta.url);
 const latest = "20261028010000_tournament_approval_cascade";
 async function main() {
-  const temp = mkdtempSync(join(process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Temp", "opencode") : tmpdir(), "uscc-migration-test-"));
+  const temp = mkdtempSync(join(tmpdir(), "uscc-migration-test-"));
   const databaseUrl = `file:${join(temp, "existing.db").replaceAll("\\", "/")}`;
   const db = new PrismaClient({ datasourceUrl: databaseUrl });
   const migrate = (schema: string) => {
