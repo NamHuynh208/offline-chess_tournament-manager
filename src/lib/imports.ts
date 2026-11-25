@@ -80,7 +80,8 @@ export async function planPlayers(tournamentId: string, parsed: { players: Parse
 
 // ---------- Bốc thăm 1 vòng (.xls/.xlsx) ----------
 
-type Ref = { id: string | null; startNo: number; fullName: string; setStartNo: boolean };
+/** key: id kỳ thủ có sẵn, hoặc STT/tên với kỳ thủ mới; startNo null khi file không có STT và hệ thống chưa biết STT */
+type Ref = { key: string; id: string | null; startNo: number | null; fullName: string; setStartNo: boolean };
 
 export async function planPairing(tournamentId: string, parsed: ReturnType<typeof parsePairingSheet>, roundOverride?: number) {
   const t = await importSnapshot(prisma, tournamentId);
@@ -95,36 +96,46 @@ export async function planPairing(tournamentId: string, parsed: ReturnType<typeo
 
   const bySno = new Map(t.players.filter((p) => p.startNo != null).map((p) => [p.startNo!, p]));
   const claimed = new Set<string>();
-  const refs = new Map<number, Ref>();
+  const refs = new Map<string, Ref>();
+  const fresh = (startNo: number | null, name: string): Ref => ({ key: startNo != null ? `sno:${startNo}` : `name:${nameKey(name)}`, id: null, startNo, fullName: name, setStartNo: false });
 
-  const resolve = (sno: number, name: string, row: number, side: string): Ref => {
+  const resolve = (sno: number | null, name: string, row: number, side: string): Ref => {
+    const cands = t.players.filter((p) => nameKey(p.fullName) === nameKey(name));
+    if (sno == null) {
+      // file không có STT (vd chess-results): chỉ khớp được theo tên
+      if (cands.length > 1) errors.push({ row, column: side, message: `Trùng tên: ${cands.length} kỳ thủ tên "${name}" trong danh sách, file không có STT nên không xác định được` });
+      else if (cands.length === 1) return { key: cands[0].id, id: cands[0].id, startNo: cands[0].startNo, fullName: cands[0].fullName, setStartNo: false };
+      else if (t.players.length) warnings.push({ row, column: side, message: `Không nhận diện được "${name}" trong danh sách kỳ thủ, sẽ tạo mới` });
+      return fresh(null, name);
+    }
     const known = bySno.get(sno);
     if (known) {
       if (nameKey(known.fullName) !== nameKey(name)) errors.push({ row, column: `STT (${side})`, message: `STT ${sno} trong hệ thống là "${known.fullName}", file ghi "${name}"` });
-      return { id: known.id, startNo: sno, fullName: known.fullName, setStartNo: false };
+      return { key: known.id, id: known.id, startNo: sno, fullName: known.fullName, setStartNo: false };
     }
-    const cands = t.players.filter((p) => nameKey(p.fullName) === nameKey(name));
     const free = cands.filter((p) => p.startNo == null && !claimed.has(p.id));
     if (free.length > 1) errors.push({ row, column: side, message: `Trùng tên: ${free.length} kỳ thủ tên "${name}" trong danh sách, không xác định được` });
     else if (free.length === 1) {
       claimed.add(free[0].id);
-      return { id: free[0].id, startNo: sno, fullName: free[0].fullName, setStartNo: true };
+      return { key: free[0].id, id: free[0].id, startNo: sno, fullName: free[0].fullName, setStartNo: true };
     } else if (cands.length) {
       errors.push({ row, column: side, message: `"${name}" đã có STT ${cands.map((c) => c.startNo).join(", ")} nhưng file ghi STT ${sno}` });
     } else if (t.players.length) {
       warnings.push({ row, column: side, message: `Không nhận diện được "${name}" trong danh sách kỳ thủ, sẽ tạo mới` });
     }
-    return { id: null, startNo: sno, fullName: name, setStartNo: false };
+    return fresh(sno, name);
   };
 
   const rows = parsed.rows.map((r) => {
     const white = resolve(r.whiteSNo, r.whiteName, r.row, "Trắng");
-    const black = r.blackSNo ? resolve(r.blackSNo, r.blackName!, r.row, "Đen") : null;
-    for (const ref of [white, black]) if (ref) refs.set(ref.startNo, ref);
+    const black = r.blackName ? resolve(r.blackSNo, r.blackName, r.row, "Đen") : null;
+    for (const ref of [white, black]) if (ref) refs.set(ref.key, ref);
     return { board: r.board, row: r.row, white, black, whitePoints: r.whitePoints, blackPoints: r.blackPoints };
   });
   const newPlayers = [...refs.values()].filter((r) => !r.id).length;
   if (!t.players.length && newPlayers) warnings.push({ message: `Chưa nhập danh sách kỳ thủ: ${newPlayers} kỳ thủ sẽ được tạo từ file bốc thăm` });
+  const noSNo = [...refs.values()].filter((r) => r.startNo == null).length;
+  if (noSNo) warnings.push({ message: `${noSNo} kỳ thủ chưa có STT Swiss-Manager: ván của họ sẽ không có trong file XML kết quả (Excel và màn hình chiếu vẫn đủ). Nhập file bốc thăm có cột STT để bổ sung.` });
 
   // Bảo vệ dữ liệu: bàn giữ nguyên cặp đấu thì giữ cả kết quả; bàn đổi cặp / bị bỏ sẽ bị ghi đè
   const oldRound = t.rounds.find((r) => r.number === round);
@@ -169,12 +180,12 @@ export async function planPairing(tournamentId: string, parsed: ReturnType<typeo
   const commit = (user: User, fileName: string, expectedToken: unknown) =>
     prisma.$transaction(async (tx) => {
       if (expectedToken !== token || importToken({ kind: "PAIRING", parsed, roundOverride }, await importSnapshot(tx, tournamentId)) !== token) throw new ImportConflict();
-      const idBySno = new Map<number, string>();
+      const idByKey = new Map<string, string>();
       for (const ref of refs.values()) {
-        if (!ref.id) idBySno.set(ref.startNo, (await tx.player.create({ data: { tournamentId, startNo: ref.startNo, fullName: ref.fullName } })).id);
+        if (!ref.id) idByKey.set(ref.key, (await tx.player.create({ data: { tournamentId, startNo: ref.startNo, fullName: ref.fullName } })).id);
         else {
           if (ref.setStartNo) await tx.player.update({ where: { id: ref.id }, data: { startNo: ref.startNo } });
-          idBySno.set(ref.startNo, ref.id);
+          idByKey.set(ref.key, ref.id);
         }
       }
       const r = await tx.round.upsert({
@@ -198,8 +209,8 @@ export async function planPairing(tournamentId: string, parsed: ReturnType<typeo
           data: {
             roundId: r.id,
             board: row.board,
-            whitePlayerId: idBySno.get(row.white.startNo)!,
-            blackPlayerId: row.black ? idBySno.get(row.black.startNo)! : null,
+            whitePlayerId: idByKey.get(row.white.key)!,
+            blackPlayerId: row.black ? idByKey.get(row.black.key)! : null,
             whitePoints: row.whitePoints,
             blackPoints: row.blackPoints,
             ...(bye && { status: "OFFICIAL", result: "BYE", enteredById: user.id, enteredAt: new Date() }),

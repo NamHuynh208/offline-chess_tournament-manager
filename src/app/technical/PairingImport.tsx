@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
-type Preview = { previewToken: string; round: number; canCommit: boolean; summary: { boards: number; overwrittenBoards: number; overwrittenWithResult: number }; errors: { row?: number; column?: string; message: string }[]; warnings: { message: string }[]; overwrite: { board: number; change: string; hasResult: boolean }[]; rows: { board: number; white: { startNo: number; name: string }; black: { startNo: number; name: string } | null }[] };
+type Preview = { previewToken: string; round: number; canCommit: boolean; summary: { boards: number; overwrittenBoards: number; overwrittenWithResult: number }; errors: { row?: number; column?: string; message: string }[]; warnings: { message: string }[]; overwrite: { board: number; change: string; hasResult: boolean }[]; rows: { board: number; white: { startNo: number | null; name: string }; black: { startNo: number | null; name: string } | null }[] };
+
+const withSNo = (p: { startNo: number | null; name: string }) => (p.startNo == null ? p.name : `${p.name} (${p.startNo})`);
 
 export default function PairingImport({ tid }: { tid: string }) {
   const [file, setFile] = useState<File | null>(null);
@@ -23,7 +25,7 @@ export default function PairingImport({ tid }: { tid: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : "Không kết nối được máy chủ"); }
     finally { setBusy(false); }
   }
-  return <section className="import-section app-card space-y-4 rounded-sm"><h2 className="font-semibold">Nhập bốc thăm</h2><p className="text-sm leading-relaxed text-slate-500">Tải lịch thi đấu từ Swiss-Manager. Kiểm tra danh sách trước khi lưu vào giải.</p>
+  return <section className="import-section app-card space-y-4 rounded-sm"><h2 className="font-semibold">Nhập bốc thăm</h2><p className="text-sm leading-relaxed text-slate-500">Tải lịch thi đấu từ Swiss-Manager hoặc chess-results (file không có STT sẽ khớp kỳ thủ theo tên). Kiểm tra danh sách trước khi lưu vào giải.</p>
     <label className="flex flex-col gap-2 font-semibold">File bốc thăm (.xls / .xlsx)<input disabled={busy} type="file" accept=".xls,.xlsx" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null); setConfirmed(false); setError(""); setMessage(""); }} /></label>
     <button disabled={busy || !file} onClick={() => void send(false)} className="ui-primary disabled:opacity-50">Xem trước bốc thăm</button>
     {error && <p role="alert" className="text-red-800">{error}</p>}{message && <p className="font-semibold text-emerald-800">{message}</p>}
@@ -31,7 +33,7 @@ export default function PairingImport({ tid }: { tid: string }) {
       {preview.errors.map((e, i) => <p key={i} className="text-red-800">Lỗi {e.row ? `dòng ${e.row}` : ""} {e.column ?? ""}: {e.message}</p>)}
       {preview.warnings.map((w, i) => <p key={i} className="text-orange-900">Cảnh báo: {w.message}</p>)}
       {preview.overwrite.length > 0 && <div className="rounded-sm bg-orange-50 p-3 text-orange-900"><p className="font-bold">Cảnh báo ghi đè {preview.summary.overwrittenBoards} bàn ({preview.summary.overwrittenWithResult} bàn đã có kết quả)</p>{preview.overwrite.map((o) => <p key={o.board}>Bàn {o.board}: {o.change}{o.hasResult && " — đã có kết quả"}</p>)}<label className="mt-2 flex gap-2"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />Tôi xác nhận ghi đè các bàn nêu trên</label></div>}
-      <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>Bàn</th><th>Trắng (STT)</th><th>Đen (STT)</th></tr></thead><tbody>{preview.rows.map((r) => <tr key={r.board} className="border-t"><td className="py-2">{r.board}</td><td>{r.white.name} ({r.white.startNo})</td><td>{r.black ? `${r.black.name} (${r.black.startNo})` : "Miễn đấu (BYE)"}</td></tr>)}</tbody></table></div>
+      <div className="max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>Bàn</th><th>Trắng (STT)</th><th>Đen (STT)</th></tr></thead><tbody>{preview.rows.map((r) => <tr key={r.board} className="border-t"><td className="py-2">{r.board}</td><td>{withSNo(r.white)}</td><td>{r.black ? withSNo(r.black) : "Miễn đấu (BYE)"}</td></tr>)}</tbody></table></div>
       <button disabled={busy || !preview.canCommit || (!!preview.overwrite.length && !confirmed)} onClick={() => void send(true)} className="ui-primary disabled:opacity-50">Nhập bốc thăm đã xem trước</button>
     </div>}
   </section>;

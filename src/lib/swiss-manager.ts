@@ -59,7 +59,7 @@ export function parsePlayersXml(xml: string) {
 
 // ---------- Đầu vào 2: .xls/.xlsx bốc thăm 1 vòng ----------
 
-/** Chỉ số cột (0-based, tính từ cột đầu của vùng dữ liệu sheet) */
+/** Chỉ số cột (0-based, tính từ cột đầu của vùng dữ liệu sheet). whiteSNo/blackSNo = -1: file không có STT (vd chess-results), khớp kỳ thủ theo tên */
 export type ColumnMap = { board: number; whiteSNo: number; whiteName: number; blackName: number; blackSNo: number };
 export const COLUMN_LABEL: Record<keyof ColumnMap, string> = {
   board: "Bàn",
@@ -72,7 +72,7 @@ export const COLUMN_LABEL: Record<keyof ColumnMap, string> = {
 export type PairingRow = {
   row: number;
   board: number;
-  whiteSNo: number;
+  whiteSNo: number | null;
   whiteName: string;
   whitePoints: number | null;
   blackSNo: number | null;
@@ -94,6 +94,16 @@ const isFooter = (cells: string[]) => {
 };
 const BYE_NAME = /^(|bye|miễn đấu|không đấu|spielfrei|-+)$/i;
 
+// Tên cột theo ngôn ngữ/nguồn xuất (Swiss-Manager VI/EN, chess-results); so không phân biệt hoa thường, bỏ dấu chấm cuối
+const PAIRING_HEADERS = {
+  board: ["bàn", "bo", "board", "brd", "bd"],
+  sno: ["stt", "no", "sno", "snr", "nr"],
+  white: ["white", "trắng"],
+  black: ["black", "đen"],
+  points: ["điểm", "pts", "points"],
+};
+const headerKey = (s: unknown) => nameKey(s).replace(/\.$/, "");
+
 export function parsePairingSheet(data: Uint8Array, opts: { headerRow?: number; columns?: Partial<ColumnMap> } = {}) {
   const errors: Issue[] = [];
   const warnings: Issue[] = [];
@@ -114,27 +124,30 @@ export function parsePairingSheet(data: Uint8Array, opts: { headerRow?: number; 
   const headerIdx =
     opts.headerRow !== undefined
       ? opts.headerRow - 1 - off.r
-      : rows.findIndex((r) => r.some((c) => normName(c) === "Bàn") && r.some((c) => ["White", "Black"].includes(normName(c))));
+      : rows.findIndex((r) => r.some((c) => PAIRING_HEADERS.board.includes(headerKey(c))) && r.some((c) => [...PAIRING_HEADERS.white, ...PAIRING_HEADERS.black].includes(headerKey(c))));
   if (headerIdx < 0 || headerIdx >= rows.length) {
-    errors.push({ row: opts.headerRow, message: "Không tìm thấy dòng tiêu đề (dòng có 'Bàn' và 'White'/'Black')" });
+    errors.push({ row: opts.headerRow, message: "Không tìm thấy dòng tiêu đề (dòng có 'Bàn'/'Bo.' và 'White'/'Black')" });
     return { round: null, headerRow: null, header: [], columns: null, rows: [], errors, warnings };
   }
 
   const header = rows[headerIdx].map(normName);
-  const stt = header.flatMap((h, i) => (h === "STT" ? [i] : []));
-  const pts = header.flatMap((h, i) => (h === "Điểm" ? [i] : [])); // Điểm trái = Trắng, phải = Đen
-  // STT bên trái = Trắng, STT bên phải = Đen
+  const cols = (labels: string[]) => header.flatMap((h, i) => (labels.includes(headerKey(h)) ? [i] : []));
+  const stt = cols(PAIRING_HEADERS.sno);
+  const pts = cols(PAIRING_HEADERS.points); // Điểm trái = Trắng, phải = Đen
+  // STT bên trái = Trắng, STT bên phải = Đen; thiếu STT thì -1 (khớp theo tên)
   const columns: ColumnMap = {
-    board: header.indexOf("Bàn"),
+    board: cols(PAIRING_HEADERS.board)[0] ?? -1,
     whiteSNo: stt.length >= 2 ? stt[0] : -1,
-    whiteName: header.indexOf("White"),
-    blackName: header.indexOf("Black"),
+    whiteName: cols(PAIRING_HEADERS.white)[0] ?? -1,
+    blackName: cols(PAIRING_HEADERS.black)[0] ?? -1,
     blackSNo: stt.length >= 2 ? stt[stt.length - 1] : -1,
     ...opts.columns,
   };
-  for (const [k, c] of Object.entries(columns) as [keyof ColumnMap, number][]) {
-    if (!Number.isInteger(c) || c < 0) errors.push({ row: excelRow(headerIdx), column: COLUMN_LABEL[k], message: `Thiếu cột "${COLUMN_LABEL[k]}"` });
+  for (const k of ["board", "whiteName", "blackName"] as const) {
+    if (!Number.isInteger(columns[k]) || columns[k] < 0) errors.push({ row: excelRow(headerIdx), column: COLUMN_LABEL[k], message: `Thiếu cột "${COLUMN_LABEL[k]}"` });
   }
+  const hasSNo = columns.whiteSNo >= 0 && columns.blackSNo >= 0;
+  if (!hasSNo) warnings.push({ row: excelRow(headerIdx), message: "File không có cột STT: kỳ thủ sẽ được khớp theo tên" });
 
   let round: number | null = null;
   for (const r of rows.slice(0, headerIdx)) {
@@ -162,18 +175,24 @@ export function parsePairingSheet(data: Uint8Array, opts: { headerRow?: number; 
       return 0;
     };
     const rawBlackName = cells[columns.blackName] ?? "";
-    const isBye = (cells[columns.blackSNo] ?? "") === "" && BYE_NAME.test(rawBlackName);
+    const isBye = (!hasSNo || (cells[columns.blackSNo] ?? "") === "") && BYE_NAME.test(rawBlackName);
     // Swiss-Manager để trống ô Bàn ở dòng miễn đấu: tạm 0, gán số bàn kế tiếp sau khi đọc hết
     const board = isBye && !cells[columns.board] ? 0 : int("board");
-    const whiteSNo = int("whiteSNo");
+    const whiteSNo = hasSNo ? int("whiteSNo") : null;
     const whiteName = cells[columns.whiteName] ?? "";
     if (!whiteName) rowErrors.push({ row, column: `${colName(columns.whiteName)} (White)`, message: "Thiếu tên kỳ thủ Trắng" });
-    const blackSNo = isBye ? null : int("blackSNo");
+    const blackSNo = isBye || !hasSNo ? null : int("blackSNo");
     const blackName = isBye ? null : rawBlackName;
     if (!isBye && !blackName) rowErrors.push({ row, column: `${colName(columns.blackName)} (Black)`, message: "Thiếu tên kỳ thủ Đen" });
 
     if (board && boards.has(board)) rowErrors.push({ row, column: `${colName(columns.board)} (Bàn)`, message: `Trùng số bàn ${board} (đã có ở dòng ${boards.get(board)})` });
     for (const [sno, name, side] of [[whiteSNo, whiteName, "Trắng"], [blackSNo, blackName, "Đen"]] as const) {
+      if (!hasSNo && name) {
+        // không có STT thì tên là khóa duy nhất: trùng tên không phân biệt được 2 người
+        const prev = names.get(nameKey(name));
+        if (prev) rowErrors.push({ row, column: side, message: `Tên "${name}" xuất hiện nhiều lần (đã có ở dòng ${prev.row}); file không có STT nên không phân biệt được` });
+        names.set(nameKey(name), { sno: 0, row });
+      }
       if (!sno || !name) continue;
       if (snos.has(sno)) rowErrors.push({ row, column: `STT (${side})`, message: `Kỳ thủ STT ${sno} xuất hiện nhiều lần (đã có ở dòng ${snos.get(sno)})` });
       const prev = names.get(nameKey(name));

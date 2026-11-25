@@ -70,11 +70,27 @@ test("Báo lỗi trùng bàn, sai số, trùng kỳ thủ; nhận BYE", () => {
   assert.deepEqual(p.rows.at(-1), { row: 7, board: 4, whiteSNo: 9, whiteName: "I", whitePoints: 1.5, blackSNo: null, blackName: null, blackPoints: null });
 });
 test("Thiếu cột -> lỗi; chỉnh mapping cột thủ công -> đọc được", () => {
-  const aoa = [["Bàn", "No", "White", "Black", "No"], [1, 1, "A", "B", 2]];
-  assert.deepEqual(parsePairingSheet(sheetBytes(aoa)).errors.map((e) => e.column), ["STT (Trắng)", "STT (Đen)"]);
+  assert.deepEqual(parsePairingSheet(sheetBytes([["Bàn", "White", "#"], [1, "A", "B"]])).errors.map((e) => e.column), ["Black"]);
+  const aoa = [["Bàn", "#", "White", "Black", "#"], [1, 1, "A", "B", 2]];
+  assert.equal(parsePairingSheet(sheetBytes(aoa)).rows[0].blackSNo, null); // không nhận ra STT -> khớp theo tên
   const p = parsePairingSheet(sheetBytes(aoa), { columns: { whiteSNo: 1, blackSNo: 4 } });
   assert.deepEqual(p.errors, []);
   assert.equal(p.rows[0].blackSNo, 2);
+});
+test("Bốc thăm chess-results (.xlsx, tiêu đề Bo./Pts./Result, không có STT): đọc theo tên", () => {
+  const p = parsePairingSheet(sample("Bốc thăm chess-results.xlsx"));
+  assert.deepEqual(p.errors, []);
+  assert.equal(p.round, 1);
+  assert.equal(p.rows.length, 10);
+  assert.deepEqual(p.rows[0], { row: 7, board: 1, whiteSNo: null, whiteName: "Đặng Ngọc Ngân Giang", whitePoints: 0, blackSNo: null, blackName: "Nguyễn Phú An", blackPoints: 0 });
+  assert.equal(p.rows.at(-1)!.board, 10); // bỏ dòng trống + 2 dòng chân trang chess-results
+  assert.ok(p.warnings.some((w) => w.message.includes("không có cột STT")));
+  // tiêu đề tiếng Anh có No. vẫn lấy STT; không STT thì trùng tên là lỗi, miễn đấu nhận theo tên
+  const en = parsePairingSheet(sheetBytes([["Round 4"], ["Bo.", "No.", "White", "Pts.", "Result", "Pts.", "Black", "No."], [1, 5, "A", 1, "", "1½", "B", 9]]));
+  assert.deepEqual([en.round, en.rows[0].whiteSNo, en.rows[0].blackSNo, en.rows[0].blackPoints], [4, 5, 9, 1.5]);
+  const dup = parsePairingSheet(sheetBytes([["Bo.", "White", "Black"], [1, "A", "B"], [2, "a", "C"], [3, "D", "bye"]]));
+  assert.deepEqual(dup.errors.map((e) => e.row), [3]);
+  assert.equal(dup.rows.at(-1)!.blackName, null);
 });
 
 // 4. Xuất XML Swiss-Manager khớp từng byte với file mẫu

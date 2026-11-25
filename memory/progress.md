@@ -1,6 +1,8 @@
-> Cập nhật: 2026-11-16
+> Cập nhật: 2026-11-25
 
 ## Đã xong
+- [x] Nhận bốc thăm chess-results không có STT, khớp kỳ thủ theo tên (2026-11-25, chưa commit)
+- [x] Nâng Next 15.5.29 + fast-xml-parser 5.12.1 vá lỗ hổng (2026-11-25, chưa commit)
 - [x] Parser chịu được file thật: miễn đấu trống ô Bàn, chân trang chess-results, xếp hạng chung cuộc 5 hệ số phụ; projector xếp hạng không vỡ cột
 - [x] Luật xác nhận mới: người thua xác nhận; hòa cả hai; một bên vắng thì bên có mặt; 0-0F chờ TTKT duyệt ngoại lệ (state machine + kiosk + test)
 - [x] Bảng xếp hạng: nhập file Xếp hạng Swiss-Manager (preview/commit/ghi đè), chiếu trên projector (nút topbar + link ?view=standings), test samples + acceptance 22

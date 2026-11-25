@@ -72,6 +72,9 @@ Chuyển trạng thái hợp lệ:
     (số vòng nằm ở dòng dạng `"Ván 2 "`), bỏ dòng trống và 2 dòng bản quyền Swiss-Manager ở cuối.
   - Cột `STT` bên trái = `PlayerWhiteSNo`, cột `STT` bên phải = `PlayerBlackSNo` → lưu vào `Player.startNo`.
   - Tên trong .xls dạng `"Họ Tên"` (= `Lastname + " " + Firstname` của XML) → dùng để khớp với danh sách XML nếu đã nhập.
+  - Tiêu đề nhận nhiều tên (`PAIRING_HEADERS` trong swiss-manager.ts: Bàn/Bo./Board, STT/No./SNo, Điểm/Pts., White/Trắng, Black/Đen).
+    File chess-results (`samples/Bốc thăm chess-results.xlsx`) **không có STT**: `whiteSNo/blackSNo = null`, khớp kỳ thủ theo tên
+    (trùng tên = lỗi), kỳ thủ mới tạo với `startNo` null và preview cảnh báo ván đó sẽ thiếu trong XML kết quả. Nguồn mới chỉ cần thêm tên cột vào đây.
 - **Đầu vào 3 — bảng xếp hạng (tạm thời / chung cuộc):** file `.xls` "Xếp hạng" của Swiss-Manager, header
   `['Hạng', 'STT', 'Tên', 'LĐ', 'CLB', 'Điểm', <hệ số phụ...>]` (nhận cả tiếng Anh Rk./SNo/Name/FED/Club/Pts.). Ô Hạng trống = đồng hạng
   với dòng trên; cột sau "Điểm" là hệ số phụ; điểm/hệ số giữ nguyên chuỗi. Hệ thống **không tự tính hạng**.
