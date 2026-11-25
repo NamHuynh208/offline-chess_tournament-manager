@@ -75,6 +75,8 @@ Chuyển trạng thái hợp lệ:
   - Tiêu đề nhận nhiều tên (`PAIRING_HEADERS` trong swiss-manager.ts: Bàn/Bo./Board, STT/No./SNo, Điểm/Pts., White/Trắng, Black/Đen).
     File chess-results (`samples/Bốc thăm chess-results.xlsx`) **không có STT**: `whiteSNo/blackSNo = null`, khớp kỳ thủ theo tên
     (trùng tên = lỗi), kỳ thủ mới tạo với `startNo` null và preview cảnh báo ván đó sẽ thiếu trong XML kết quả. Nguồn mới chỉ cần thêm tên cột vào đây.
+  - Đen ghi `Miễn đấu`/`bye`/trống → BYE; Đen ghi `-` (kỳ thủ vắng / không xếp cặp) → không tạo ván (ẩn ở projector/điện thoại),
+    lưu `Round.absentees` (JSON) và chỉ xuất ở Excel: cuối sheet Chính thức, `0 (vắng)`. Excel ghi miễn đấu `1 (miễn đấu)`. XML không đổi.
 - **Đầu vào 3 — bảng xếp hạng (tạm thời / chung cuộc):** file `.xls` "Xếp hạng" của Swiss-Manager, header
   `['Hạng', 'STT', 'Tên', 'LĐ', 'CLB', 'Điểm', <hệ số phụ...>]` (nhận cả tiếng Anh Rk./SNo/Name/FED/Club/Pts.). Ô Hạng trống = đồng hạng
   với dòng trên; cột sau "Điểm" là hệ số phụ; điểm/hệ số giữ nguyên chuỗi. Hệ thống **không tự tính hạng**.

@@ -1,5 +1,5 @@
 import { prisma } from "./db";
-import type { ExportMatch } from "./swiss-manager";
+import type { AbsentRow, ExportMatch } from "./swiss-manager";
 
 /** Toàn bộ ván của giải (hoặc 1 vòng) ở dạng phẳng cho exporter; null nếu không có giải */
 export async function loadExport(tournamentId: string, round?: number) {
@@ -16,7 +16,8 @@ export async function loadExport(tournamentId: string, round?: number) {
   const matches: ExportMatch[] = t.rounds.flatMap((r) =>
     r.matches.map((m) => ({ round: r.number, board: m.board, status: m.status, result: m.result, white: m.whitePlayer, black: m.blackPlayer })),
   );
-  return { tournament: t, hasRound: t.rounds.length > 0, matches };
+  const absent = t.rounds.flatMap((r) => (JSON.parse(r.absentees ?? "[]") as AbsentRow[]).map((a) => ({ round: r.number, startNo: a.startNo, fullName: a.name })));
+  return { tournament: t, hasRound: t.rounds.length > 0, matches, absent };
 }
 
 /** Content-Disposition an toàn cho tên file tiếng Việt */

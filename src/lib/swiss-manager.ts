@@ -79,6 +79,8 @@ export type PairingRow = {
   blackName: string | null;
   blackPoints: number | null;
 };
+/** Kỳ thủ vắng / không xếp cặp (Đen ghi "-"): không tạo ván, chỉ xuất 0 điểm trong Excel */
+export type AbsentRow = { row: number; startNo: number | null; name: string };
 
 // "1,5" / "1.5" / "1½" / "½"; cột Điểm không bắt buộc nên sai định dạng chỉ cho null
 const parsePoints = (v: string | undefined) => {
@@ -92,7 +94,9 @@ const isFooter = (cells: string[]) => {
   const filled = cells.filter(Boolean);
   return !filled.length || COPYRIGHT.test(filled[0]) || (filled.length === 1 && cells[0] === filled[0] && !/^\d+$/.test(filled[0]));
 };
-const BYE_NAME = /^(|bye|miễn đấu|không đấu|spielfrei|-+)$/i;
+const BYE_NAME = /^(|bye|miễn đấu|không đấu|spielfrei)$/i;
+// Swiss-Manager ghi "-" ở cột Đen cho kỳ thủ vắng / không xếp cặp vòng này: không phải ván đấu, bỏ hẳn
+const ABSENT_NAME = /^-+$/;
 
 // Tên cột theo ngôn ngữ/nguồn xuất (Swiss-Manager VI/EN, chess-results); so không phân biệt hoa thường, bỏ dấu chấm cuối
 const PAIRING_HEADERS = {
@@ -114,7 +118,7 @@ export function parsePairingSheet(data: Uint8Array, opts: { headerRow?: number; 
   } catch (e) {
     errors.push({ message: `Không đọc được file Excel: ${(e as Error).message}` });
   }
-  if (!sheet?.["!ref"]) return { round: null, headerRow: null, header: [], columns: null, rows: [], errors: errors.length ? errors : [{ message: "Sheet trống" }], warnings };
+  if (!sheet?.["!ref"]) return { round: null, headerRow: null, header: [], columns: null, rows: [], absent: [], errors: errors.length ? errors : [{ message: "Sheet trống" }], warnings };
 
   const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "", raw: true, blankrows: true });
   const off = XLSX.utils.decode_range(sheet["!ref"]).s;
@@ -127,7 +131,7 @@ export function parsePairingSheet(data: Uint8Array, opts: { headerRow?: number; 
       : rows.findIndex((r) => r.some((c) => PAIRING_HEADERS.board.includes(headerKey(c))) && r.some((c) => [...PAIRING_HEADERS.white, ...PAIRING_HEADERS.black].includes(headerKey(c))));
   if (headerIdx < 0 || headerIdx >= rows.length) {
     errors.push({ row: opts.headerRow, message: "Không tìm thấy dòng tiêu đề (dòng có 'Bàn'/'Bo.' và 'White'/'Black')" });
-    return { round: null, headerRow: null, header: [], columns: null, rows: [], errors, warnings };
+    return { round: null, headerRow: null, header: [], columns: null, rows: [], absent: [], errors, warnings };
   }
 
   const header = rows[headerIdx].map(normName);
@@ -154,9 +158,10 @@ export function parsePairingSheet(data: Uint8Array, opts: { headerRow?: number; 
     const m = r.map(normName).join(" ").match(/\b(?:Ván|Round)\s+(\d+)/i);
     if (m) round = Number(m[1]);
   }
-  if (errors.length) return { round, headerRow: excelRow(headerIdx), header, columns, rows: [], errors, warnings };
+  if (errors.length) return { round, headerRow: excelRow(headerIdx), header, columns, rows: [], absent: [], errors, warnings };
 
   const pairings: PairingRow[] = [];
+  const absent: AbsentRow[] = [];
   const boards = new Map<number, number>();
   const snos = new Map<number, number>();
   const names = new Map<string, { sno: number; row: number }>();
@@ -175,7 +180,14 @@ export function parsePairingSheet(data: Uint8Array, opts: { headerRow?: number; 
       return 0;
     };
     const rawBlackName = cells[columns.blackName] ?? "";
-    const isBye = (!hasSNo || (cells[columns.blackSNo] ?? "") === "") && BYE_NAME.test(rawBlackName);
+    const noBlackSNo = !hasSNo || (cells[columns.blackSNo] ?? "") === "";
+    if (noBlackSNo && ABSENT_NAME.test(rawBlackName)) {
+      const sno = cells[columns.whiteSNo] ?? "";
+      absent.push({ row, startNo: hasSNo && /^\d+$/.test(sno) ? Number(sno) : null, name: cells[columns.whiteName] ?? "" });
+      warnings.push({ row, message: `"${cells[columns.whiteName]}" vắng / không xếp cặp vòng này (cột Đen ghi "-"): không hiện ván, chỉ ghi 0 điểm trong file Excel xuất` });
+      continue;
+    }
+    const isBye = noBlackSNo && BYE_NAME.test(rawBlackName);
     // Swiss-Manager để trống ô Bàn ở dòng miễn đấu: tạm 0, gán số bàn kế tiếp sau khi đọc hết
     const board = isBye && !cells[columns.board] ? 0 : int("board");
     const whiteSNo = hasSNo ? int("whiteSNo") : null;
@@ -223,7 +235,7 @@ export function parsePairingSheet(data: Uint8Array, opts: { headerRow?: number; 
   }
   if (!pairings.length && !errors.length) errors.push({ message: "Không có ván đấu nào sau dòng tiêu đề" });
 
-  return { round, headerRow: excelRow(headerIdx), header, columns, rows: pairings, errors, warnings };
+  return { round, headerRow: excelRow(headerIdx), header, columns, rows: pairings, absent, errors, warnings };
 }
 
 // ---------- Đầu vào 3: .xls/.xlsx bảng xếp hạng (tạm thời / chung cuộc) ----------
@@ -348,10 +360,11 @@ export function buildResultsXml(matches: ExportMatch[]) {
 const XLSX_HEADER = ["Vòng", "Bàn", "STT Trắng", "Mã Trắng", "Trắng", "CLB Trắng", "Kết quả", "STT Đen", "Mã Đen", "Đen", "CLB Đen", "Trạng thái"];
 
 /** Mỗi trạng thái được chọn là 1 sheet riêng để đối soát */
-export function buildResultsWorkbook(info: { tournamentName: string; scope: string; generatedAt: string }, statuses: MatchStatus[], matches: ExportMatch[]) {
+/** absent: kỳ thủ vắng theo vòng, nằm cuối sheet Chính thức với 0 điểm. Miễn đấu ghi rõ được 1 điểm. */
+export function buildResultsWorkbook(info: { tournamentName: string; scope: string; generatedAt: string }, statuses: MatchStatus[], matches: ExportMatch[], absent: { round: number; startNo: number | null; fullName: string }[] = []) {
   const wb = XLSX.utils.book_new();
   for (const status of statuses) {
-    const rows = matches
+    const rows: (string | number)[][] = matches
       .filter((m) => m.status === status)
       .sort((a, b) => a.round - b.round || a.board - b.board)
       .map((m) => [
@@ -361,13 +374,15 @@ export function buildResultsWorkbook(info: { tournamentName: string; scope: stri
         m.white.uniqueId ?? "",
         m.white.fullName,
         m.white.club ?? "",
-        m.result ? SM_CODE[m.result] : "",
+        m.result === "BYE" ? "1 (miễn đấu)" : m.result ? SM_CODE[m.result] : "",
         m.black?.startNo ?? "",
         m.black?.uniqueId ?? "",
         m.black?.fullName ?? "(miễn đấu)",
         m.black?.club ?? "",
         STATUS_LABEL[m.status],
       ]);
+    if (status === "OFFICIAL")
+      for (const a of [...absent].sort((x, y) => x.round - y.round)) rows.push([a.round, "", a.startNo ?? "", "", a.fullName, "", "0 (vắng)", "", "", "(vắng)", "", "Vắng"]);
     const ws = XLSX.utils.aoa_to_sheet([
       ["Giải", info.tournamentName],
       ["Phạm vi", info.scope],

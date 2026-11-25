@@ -127,6 +127,7 @@ model Round {
   tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
   number       Int
   sourceFile   String?    // tên file .xls đã nhập
+  absentees    String?    // JSON AbsentRow[]: kỳ thủ vắng (Đen ghi "-"), không có ván, xuất Excel 0 điểm
   importedAt   DateTime   @default(now())
   matches      Match[]
 

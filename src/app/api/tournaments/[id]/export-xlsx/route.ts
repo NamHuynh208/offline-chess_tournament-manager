@@ -28,6 +28,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     { tournamentName: t.name, scope: round ? `Vòng ${round}` : "Toàn giải", generatedAt: formatInTz(new Date(), t.timezone) },
     statuses as MatchStatus[],
     data.matches,
+    data.absent,
   );
   return new Response(new Uint8Array(buf), {
     headers: {

@@ -77,6 +77,16 @@ test("Thiếu cột -> lỗi; chỉnh mapping cột thủ công -> đọc đư�
   assert.deepEqual(p.errors, []);
   assert.equal(p.rows[0].blackSNo, 2);
 });
+test("Bốc thăm thật có kỳ thủ vắng: 'Miễn đấu' giữ là BYE, Đen ghi '-' bị bỏ hẳn", () => {
+  const p = parsePairingSheet(sample("Bốc thăm có kỳ thủ vắng.xls"));
+  assert.deepEqual(p.errors, []);
+  assert.equal(p.round, 3);
+  assert.equal(p.rows.length, 17);
+  assert.deepEqual(p.rows.at(-1), { row: 22, board: 17, whiteSNo: 28, whiteName: "Trần Kim Quyên", whitePoints: 0, blackSNo: null, blackName: null, blackPoints: null });
+  assert.deepEqual(p.warnings.map((w) => w.row), [23, 24]);
+  assert.deepEqual(p.absent, [{ row: 23, startNo: 9, name: "Hoàng Gia Hưng" }, { row: 24, startNo: 11, name: "Huỳnh Minh Triết" }]);
+  assert.ok(!p.rows.some((r) => ["Hoàng Gia Hưng", "Huỳnh Minh Triết"].includes(r.whiteName)));
+});
 test("Bốc thăm chess-results (.xlsx, tiêu đề Bo./Pts./Result, không có STT): đọc theo tên", () => {
   const p = parsePairingSheet(sample("Bốc thăm chess-results.xlsx"));
   assert.deepEqual(p.errors, []);
@@ -127,6 +137,14 @@ test("Excel: 1 sheet / trạng thái, có thông tin giải + dữ liệu ván",
   assert.equal(rows.length, 6 + 3);
   assert.deepEqual(rows[6], [1, 1, 1, "", "W0", "", "1/2", 41, "", "B0", "", "Chính thức"]);
   assert.equal(XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets["Có bất đồng"], { header: 1 }).length, 6 + 1);
+});
+test("Excel: miễn đấu ghi 1 điểm; kỳ thủ vắng thêm cuối sheet Chính thức với 0 điểm, không vào sheet khác", () => {
+  const ms: ExportMatch[] = [official[0], { ...official[1], board: 2, result: "BYE", black: null }];
+  const wb = XLSX.read(buildResultsWorkbook({ tournamentName: "T", scope: "Vòng 3", generatedAt: "x" }, ["OFFICIAL", "DISPUTED"], ms, [{ round: 3, startNo: 9, fullName: "Hoàng Gia Hưng" }]));
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets["Chính thức"], { header: 1, defval: "" });
+  assert.equal(rows[7][6], "1 (miễn đấu)");
+  assert.deepEqual(rows[8], [3, "", 9, "", "Hoàng Gia Hưng", "", "0 (vắng)", "", "", "(vắng)", "", "Vắng"]);
+  assert.equal(XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets["Có bất đồng"], { header: 1 }).length, 6);
 });
 
 // 6. Bảng xếp hạng Swiss-Manager

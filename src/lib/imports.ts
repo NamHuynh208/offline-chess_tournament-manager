@@ -180,6 +180,7 @@ export async function planPairing(tournamentId: string, parsed: ReturnType<typeo
   const commit = (user: User, fileName: string, expectedToken: unknown) =>
     prisma.$transaction(async (tx) => {
       if (expectedToken !== token || importToken({ kind: "PAIRING", parsed, roundOverride }, await importSnapshot(tx, tournamentId)) !== token) throw new ImportConflict();
+      const absentees = parsed.absent.length ? JSON.stringify(parsed.absent) : null;
       const idByKey = new Map<string, string>();
       for (const ref of refs.values()) {
         if (!ref.id) idByKey.set(ref.key, (await tx.player.create({ data: { tournamentId, startNo: ref.startNo, fullName: ref.fullName } })).id);
@@ -190,8 +191,8 @@ export async function planPairing(tournamentId: string, parsed: ReturnType<typeo
       }
       const r = await tx.round.upsert({
         where: { tournamentId_number: { tournamentId, number: round! } },
-        update: { sourceFile: fileName, importedAt: new Date() },
-        create: { tournamentId, number: round!, sourceFile: fileName },
+        update: { sourceFile: fileName, importedAt: new Date(), absentees },
+        create: { tournamentId, number: round!, sourceFile: fileName, absentees },
       });
       if (replaced.length) await tx.match.deleteMany({ where: { id: { in: replaced.map((m) => m.id) } } });
       const keptByBoard = new Map((existing?.matches ?? []).filter((m) => kept.has(m.board)).map((m) => [m.board, m]));

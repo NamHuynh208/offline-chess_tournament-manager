@@ -1,6 +1,7 @@
 > Cập nhật: 2026-11-25
 
 ## Đã xong
+- [x] Kỳ thủ vắng (Đen ghi "-"): ẩn ván, Excel 0 điểm; miễn đấu Excel 1 điểm (2026-11-25, chưa commit)
 - [x] Bỏ footer màn hình chiếu (2026-11-25, chưa commit)
 - [x] Nhận bốc thăm chess-results không có STT, khớp kỳ thủ theo tên (2026-11-25, chưa commit)
 - [x] Nâng Next 15.5.29 + fast-xml-parser 5.12.1 vá lỗ hổng (2026-11-25, chưa commit)
