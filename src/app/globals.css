@@ -207,5 +207,4 @@ input[type="color"]::-moz-color-swatch { border: 0; border-radius: 2px; }
 .projector-table .projector-result { display: inline-block; font-weight: 700; letter-spacing: -.03em; color: #1d1d1f; white-space: nowrap; }
 .projector-table .projector-state { color: #676770; font-size: .75em; font-weight: 400; }
 .projector-table.projector-dense .projector-player { display: block; white-space: nowrap; overflow-wrap: normal; }
-.projector-footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 24px; border-top: 1px solid #ededf0; color: #62626a; font-size: 11px; line-height: 1.3; }
-@media (max-width: 700px) { .projector-titlebar { padding: 10px 12px; gap: 10px; } .projector-logo { width: 30px; height: 30px; } .projector-sync { max-width: 40%; } .projector-sync [role="status"] { font-size: 9px; } .projector-board-area { padding-inline: 8px; } .projector-footer { padding: 8px; gap: 8px; font-size: 9px; } .projector-footer > span:last-child { display: none; } }
+@media (max-width: 700px) { .projector-titlebar { padding: 10px 12px; gap: 10px; } .projector-logo { width: 30px; height: 30px; } .projector-sync { max-width: 40%; } .projector-sync [role="status"] { font-size: 9px; } .projector-board-area { padding-inline: 8px; } }

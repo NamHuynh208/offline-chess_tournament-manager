@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useLiveTournament } from "@/lib/use-live-tournament";
 import { DEFAULT_PROJECTOR_SETTINGS, STANDINGS_PER_PAGE_OPTIONS, hasImportedPoints, parseProjectorSettings, projectorPages, projectorScore, type ProjectorSettings } from "@/lib/projector";
 import SyncStatus from "../../components/SyncStatus";
-import { ArrowLeft, CheckCheck, ChevronDown, LayoutGrid, Maximize2, SlidersHorizontal, Trophy } from "lucide-react";
+import { ArrowLeft, ChevronDown, LayoutGrid, Maximize2, SlidersHorizontal, Trophy } from "lucide-react";
 import type { ClientMatch } from "@/lib/matches";
 import type { StandingRow } from "@/lib/swiss-manager";
 
@@ -78,7 +78,6 @@ export default function Projector({ tournamentId, initialView }: { tournamentId:
     // +8px = padding ngang của ô, để tiêu đề không bị cắt khi chữ thu nhỏ
     ? standingEms.map((em) => (em ? `calc(var(--board-font) * ${em} + 8px)` : "minmax(0,1fr)")).join(" ")
     : points ? "6% minmax(0,1fr) 8% 15% 8% minmax(0,1fr)" : "6% minmax(0,1fr) 19% minmax(0,1fr)";
-  const officialCount = matches.filter((m) => m.status === "OFFICIAL").length;
   useEffect(() => {
     if (!loaded || !settings.auto || pages.length < 2) return;
     const timer = setInterval(() => setSettings((s) => ({ ...s, page: (Math.min(s.page, pages.length - 1) + 1) % pages.length })), settings.seconds * 1000);
@@ -124,7 +123,6 @@ export default function Projector({ tournamentId, initialView }: { tournamentId:
             </table>)}
           </div> : <p className="p-4 text-center">{!data ? "Đang kết nối..." : showStandings ? "Chưa nhập bảng xếp hạng. Nhập file Xếp hạng từ Swiss-Manager ở mục Thiết lập & bốc thăm." : "Chưa có bàn đấu trong vòng này."}</p>}
         </div>
-        <footer className="projector-footer shrink-0">{showStandings ? <><span className="inline-flex items-center gap-2 whitespace-nowrap"><Trophy aria-hidden size={15} />{standings?.rows.length ?? 0} kỳ thủ</span><span>Bảng xếp hạng nhập từ Swiss-Manager - Hệ thống không tự tính hạng</span><span className="whitespace-nowrap tabular-nums">{visible.length} dòng · {settings.columns} cột</span></> : <><span className="inline-flex items-center gap-2 whitespace-nowrap"><CheckCheck aria-hidden size={15} />{officialCount}/{matches.length} bàn chính thức</span><span>{points ?"Điểm hiển thị từ dữ liệu đầu vòng (Tạm tính) - Hệ thống không tự tính bảng xếp hạng" : "Chỉ công bố tỷ số đã được chốt chính thức"}</span><span className="whitespace-nowrap tabular-nums">{visible.length} bàn · {settings.columns} cột</span></>}</footer>
       </div>
     </div>
   </main>;

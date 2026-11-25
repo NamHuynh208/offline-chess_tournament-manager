@@ -377,7 +377,7 @@ test("06 — Projector: chỉ OFFICIAL, <5 giây, giờ đồng bộ/mất mạn
   await expect(board(two.white.fullName)).toContainText("Chờ chốt"); await expect(board(two.white.fullName).locator("strong")).toHaveCount(0);
   await expect(board(three.white.fullName).locator("strong")).toHaveCount(0);
   await expect(page.getByRole("status")).toContainText(/Đã đồng bộ \(Cập nhật cuối: \d{2}:\d{2}:\d{2}\)/);
-  await expect(page.getByText("Điểm hiển thị từ dữ liệu đầu vòng (Tạm tính) - Hệ thống không tự tính bảng xếp hạng", { exact: true })).toBeVisible();
+  await expect(page.locator(".projector footer")).toHaveCount(0);
   const dashboard = await page.context().newPage(); await dashboard.goto("/technical"); await dashboard.getByRole("combobox", { name: "Giải đấu" }).selectOption(tid);
   await expect(dashboard.getByRole("status")).toContainText("Đã đồng bộ");
   // Ghi ngay sau một lần poll để đo cả thời gian chờ poll tiếp theo, không reload trang.
@@ -727,9 +727,8 @@ test("17 — Projector Light: 40+ bàn vừa laptop, tỉ lệ/zoom/cột/trang,
     await expect.poll(() => page.evaluate(() => {
       const frame = document.querySelector('[data-testid="projector-frame"]')!.getBoundingClientRect();
       const area = document.querySelector('[data-testid="projector-boards"]')!.getBoundingClientRect();
-      const footer = document.querySelector(".projector footer")!.getBoundingClientRect();
       const all = [...document.querySelectorAll("tbody tr")].map((r) => r.getBoundingClientRect());
-      return frame.left >= -1 && frame.right <= innerWidth + 1 && frame.bottom <= innerHeight + 1 && footer.bottom <= innerHeight + 1 && all.every((r) => r.top >= area.top - 1 && r.bottom <= area.bottom + 1 && r.height > 0) && document.documentElement.scrollHeight <= innerHeight;
+      return frame.left >= -1 && frame.right <= innerWidth + 1 && frame.bottom <= innerHeight + 1 && all.every((r) => r.top >= area.top - 1 && r.bottom <= area.bottom + 1 && r.height > 0) && document.documentElement.scrollHeight <= innerHeight;
     })).toBe(true);
   }
   await expect(page.getByTestId("projector-frame")).toHaveCSS("background-color", "rgb(255, 255, 255)");

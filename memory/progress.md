@@ -1,6 +1,7 @@
 > Cập nhật: 2026-11-25
 
 ## Đã xong
+- [x] Bỏ footer màn hình chiếu (2026-11-25, chưa commit)
 - [x] Nhận bốc thăm chess-results không có STT, khớp kỳ thủ theo tên (2026-11-25, chưa commit)
 - [x] Nâng Next 15.5.29 + fast-xml-parser 5.12.1 vá lỗ hổng (2026-11-25, chưa commit)
 - [x] Parser chịu được file thật: miễn đấu trống ô Bàn, chân trang chess-results, xếp hạng chung cuộc 5 hệ số phụ; projector xếp hạng không vỡ cột
