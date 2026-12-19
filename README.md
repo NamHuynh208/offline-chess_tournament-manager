@@ -1,4 +1,27 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# USCC Tournament Manager
+
+Web app giúp trọng tài ghi và công bố kết quả giải cờ vua, làm việc cùng Swiss-Manager. Trọng tài nhập tỷ số ngay tại bàn bằng điện thoại, kỳ thủ xác nhận, kết quả chính thức tự hiện lên máy chiếu.
+
+## Tính năng chính
+
+- **Nhập kết quả tại bàn**: tìm ván theo số bàn, tên hoặc số thứ tự; kỳ thủ xác nhận trên máy trọng tài; mất mạng vẫn nhập được nhờ hàng đợi offline.
+- **Màn hình trình chiếu**: hiện cả 40 bàn trên một trang, cập nhật không cần tải lại, chỉ hiện tỷ số đã chính thức.
+- **Làm việc với Swiss-Manager**: nhập danh sách kỳ thủ và bốc thăm (XML/XLS) có bước xem trước, xuất kết quả ra XML và Excel.
+- **An toàn dữ liệu**: ba vai trò, nhật ký thao tác, chống ghi đè khi nhiều trọng tài cùng sửa một ván.
+
+**Công nghệ:** Next.js 15, React 19, TypeScript, Prisma, SQLite, Tailwind CSS 4, Playwright. Triển khai bằng PM2 và Nginx trên Ubuntu.
+
+## Chạy trên máy
+
+```bash
+npm ci
+cp .env.example .env
+npx prisma migrate deploy
+npm run db:seed
+npm run dev
+```
+
+Mở http://localhost:3000. Nếu chưa đặt mật khẩu trong `.env`, lệnh seed sẽ in mật khẩu ngẫu nhiên ra console một lần.
 
 ## Kiểm thử nghiệm thu PRD — 10 tiêu chí
 
@@ -42,7 +65,7 @@ npx prisma generate
 - Duyệt ngoại lệ vẫn cần lý do và thành OFFICIAL ngay; BYE nhập từ bốc thăm là ngoại lệ TTKT nên giữ chính thức, không giả xác nhận Đen. Đổi tùy chọn không thu hồi OFFICIAL cũ, không tự công bố bàn đang chờ; các bàn đã đủ xác nhận có thể duyệt từ Dashboard kể cả sau khi tắt cờ.
 - Sau cập nhật, tải lại web ở các máy trọng tài để lấy cấu hình/giao diện mới. Server luôn đọc cờ thật từ DB, không tin cờ từ điện thoại/offline; kiểm lại phiên bản cấu hình trong transaction.
 
-## Getting Started
+## Hướng dẫn sử dụng
 
 ### Quản lý tài khoản trọng tài
 
@@ -62,33 +85,6 @@ npx prisma generate
 - Mặc định **40 bàn/trang, 2 cột, không tự lật** theo lựa chọn xem toàn vòng; cấu hình đã lưu trên máy vẫn được giữ. Chế độ vừa khít thu chữ theo số bàn/cột, chọn ít bàn hơn hoặc bật cuộn để giữ cỡ chữ. OFFICIAL-only giữ nguyên; điểm đầu vòng nhẹ hơn tỷ số chính thức.
 - Thiết kế hệ thống Apple light được ghi trong PRODUCT.md/DESIGN.md, token thực ở globals.css. TTKT có workspace **Kết quả & công bố** và **Thiết lập & bốc thăm**; cấu hình/import vẫn đầy đủ, nút Cấu hình mở đúng workspace. Tạo giải xong chuyển setup nhập bốc thăm ngay.
 - Trên /record nhập `12` để tìm số bàn/STT (bàn12 ưu tiên lên đầu), `Bàn 12`/`ban12`/`#12` để chỉ lấy bàn12, `STT 12` để tìm số thứ tự. Tên có/không dấu đều hỗ trợ; nút xóa tìm kiếm/bộ lọc phục hồi danh sách.
-
-First, run the development server:
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
 ## Triển khai Ubuntu — PM2 + Nginx
 
