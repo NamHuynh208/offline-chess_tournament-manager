@@ -14,6 +14,9 @@
     "db:seed": "prisma db seed",
     "test": "tsx scripts/test-samples.ts && tsx scripts/test-match-state.ts && tsx scripts/test-match-search.ts && tsx scripts/test-deploy-config.ts && tsx scripts/test-seed.ts && tsx scripts/test-migration.ts && tsx scripts/test-users.ts",
     "test:acceptance": "npm run build && tsx scripts/run-acceptance.ts",
+    "demo:build": "node scripts/demo/server.mjs build",
+    "demo:start": "node scripts/demo/server.mjs",
+    "test:demo": "npm run demo:build && tsx scripts/test-demo.ts",
     "package:deploy": "tsx scripts/package-deploy.ts"
   },
   "dependencies": {

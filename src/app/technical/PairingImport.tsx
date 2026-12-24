@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { withBase } from "@/lib/base-path";
 type Preview = { previewToken: string; round: number; canCommit: boolean; summary: { boards: number; overwrittenBoards: number; overwrittenWithResult: number }; errors: { row?: number; column?: string; message: string }[]; warnings: { message: string }[]; overwrite: { board: number; change: string; hasResult: boolean }[]; rows: { board: number; white: { startNo: number | null; name: string }; black: { startNo: number | null; name: string } | null }[] };
 
 const withSNo = (p: { startNo: number | null; name: string }) => (p.startNo == null ? p.name : `${p.name} (${p.startNo})`);
@@ -17,7 +18,7 @@ export default function PairingImport({ tid }: { tid: string }) {
     const form = new FormData(); form.set("file", file); form.set("mode", commit ? "commit" : "preview");
     if (commit && preview) { form.set("previewToken", preview.previewToken); form.set("confirmOverwrite", String(confirmed)); }
     try {
-      const r = await fetch(`/api/tournaments/${tid}/import/pairing`, { method: "POST", body: form });
+      const r = await fetch(withBase(`/api/tournaments/${tid}/import/pairing`), { method: "POST", body: form });
       const b = await r.json();
       if (!r.ok) { if (r.status === 409) { setPreview(null); setConfirmed(false); } throw new Error(b.error ?? "Không nhập được file"); }
       if (commit) { setPreview(null); setConfirmed(false); setMessage(`Đã nhập vòng ${b.round}: ${b.summary.boards} bàn`); }

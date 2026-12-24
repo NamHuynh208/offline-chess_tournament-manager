@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { textOn } from "@/lib/colors";
+import { withBase } from "@/lib/base-path";
 
 export type TournamentConfig = { id: string; name: string; startDate: string | null; endDate: string | null; location: string | null; organizer: string | null; totalRounds: number; logoUrl: string | null; primaryColor: string; timezone: string; requireTechnicalApproval: boolean };
 const input = "min-w-0 rounded-sm border border-[#E5E5EA] bg-white px-3 py-2 font-normal";
@@ -19,7 +20,7 @@ export default function TournamentSettings({ tid, onSaved, onCancel }: { tid?: s
   useEffect(() => {
     if (!tid) return;
     const controller = new AbortController();
-    fetch(`/api/tournaments/${tid}`, { cache: "no-store", signal: controller.signal }).then(async (r) => { if (!r.ok) throw new Error("Không tải được cấu hình"); setConfig(await r.json()); }).catch((e) => { if (!controller.signal.aborted) setError(e.message); });
+    fetch(withBase(`/api/tournaments/${tid}`), { cache: "no-store", signal: controller.signal }).then(async (r) => { if (!r.ok) throw new Error("Không tải được cấu hình"); setConfig(await r.json()); }).catch((e) => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [tid]);
   async function save(e: React.FormEvent<HTMLFormElement>) {
@@ -34,7 +35,7 @@ export default function TournamentSettings({ tid, onSaved, onCancel }: { tid?: s
       return new Date(`${value}${offset}`).toISOString();
     };
     try {
-      const r = await fetch(tid ? `/api/tournaments/${tid}` : "/api/tournaments", { method: tid ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: form.get("name"), startDate: date("startDate"), endDate: date("endDate"), location: form.get("location"), organizer: form.get("organizer"), totalRounds: Number(form.get("totalRounds")), logoUrl: form.get("logoUrl"), primaryColor: form.get("primaryColor"), requireTechnicalApproval: form.get("requireTechnicalApproval") === "on" }) });
+      const r = await fetch(withBase(tid ? `/api/tournaments/${tid}` : "/api/tournaments"), { method: tid ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: form.get("name"), startDate: date("startDate"), endDate: date("endDate"), location: form.get("location"), organizer: form.get("organizer"), totalRounds: Number(form.get("totalRounds")), logoUrl: form.get("logoUrl"), primaryColor: form.get("primaryColor"), requireTechnicalApproval: form.get("requireTechnicalApproval") === "on" }) });
       const b = await r.json(); if (!r.ok) throw new Error(b.errors ? Object.values(b.errors).join(" · ") : b.error ?? "Không lưu được cấu hình");
       setConfig(b); onSaved(b); setMessage("Đã lưu cấu hình giải");
     } catch (e) { setError(e instanceof Error ? e.message : "Không kết nối được máy chủ"); }

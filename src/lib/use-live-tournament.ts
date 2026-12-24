@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import type { ClientMatch } from "./matches";
 import type { StandingRow } from "./swiss-manager";
+import { withBase } from "@/lib/base-path";
 
 export type LiveTournament = {
   tournament: { id: string; name: string; logoUrl: string | null; primaryColor: string; timezone: string; requireTechnicalApproval: boolean };
@@ -22,7 +23,7 @@ export function useLiveTournament(id: string, projector = false) {
       controller = new AbortController();
       const timeout = setTimeout(() => controller?.abort(), 4000);
       try {
-        const res = await fetch(`/api/tournaments/${id}/live${projector ? "?view=projector" : ""}`, { cache: "no-store", signal: controller.signal });
+        const res = await fetch(withBase(`/api/tournaments/${id}/live${projector ? "?view=projector" : ""}`), { cache: "no-store", signal: controller.signal });
         if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? "Phiên đăng nhập hết hạn hoặc không có quyền" : "Không kết nối được máy chủ");
         const data: LiveTournament = await res.json();
         if (!stopped) setState({ data, lastSync: new Date().toISOString(), error: "" });

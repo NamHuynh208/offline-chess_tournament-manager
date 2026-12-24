@@ -11,6 +11,7 @@ import PairingImport from "./PairingImport";
 import StandingsImport from "./StandingsImport";
 import { AlertTriangle, ChessKnight, CheckCheck, ClipboardPen, Download, LogOut, Plus, Settings, Trash2, Users } from "lucide-react";
 import { PieceDot } from "../record/ui";
+import { withBase } from "@/lib/base-path";
 
 const button = "ui-primary disabled:opacity-50";
 const input = "rounded-sm border border-[#E5E5EA] bg-white px-3 py-2";
@@ -29,7 +30,7 @@ export default function TechnicalApp({ tournaments: initialTournaments, fullName
   return <div className="technical-shell min-h-dvh">
     <header className="technical-header app-header">
       <div className="flex min-w-0 items-center gap-3"><ChessKnight aria-hidden size={28} className="text-action" /><div className="min-w-0"><h1>Điều hành kỹ thuật</h1><p className="break-words text-sm text-slate-500">{fullName}</p></div></div>
-      <nav className="flex flex-wrap items-center gap-2">{isAdmin && <a className={headerAction} href="/technical/users"><Users aria-hidden="true" size={18} className="shrink-0" />Quản lý tài khoản</a>}<a className={headerAction} href="/record"><ClipboardPen aria-hidden="true" size={18} className="shrink-0" />Ghi kết quả tại bàn</a><button className={headerAction} onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); location.href = "/login"; }}><LogOut aria-hidden="true" size={18} className="shrink-0" />Đăng xuất</button></nav>
+      <nav className="flex flex-wrap items-center gap-2">{isAdmin && <a className={headerAction} href={withBase("/technical/users")}><Users aria-hidden="true" size={18} className="shrink-0" />Quản lý tài khoản</a>}<a className={headerAction} href={withBase("/record")}><ClipboardPen aria-hidden="true" size={18} className="shrink-0" />Ghi kết quả tại bàn</a><button className={headerAction} onClick={async () => { await fetch(withBase("/api/auth/logout"), { method: "POST" }); location.href = withBase("/login"); }}><LogOut aria-hidden="true" size={18} className="shrink-0" />Đăng xuất</button></nav>
     </header>
       <div role="group" aria-label="Quản lý giải đấu" className="tournament-bar">
         {!!tournaments.length && <label className="flex w-full min-w-0 flex-col gap-1 text-sm font-semibold sm:w-auto">Giải đấu<select aria-label="Giải đấu" className={`${input} h-11 w-full sm:w-72`} value={tid} onChange={(e) => setTid(e.target.value)}>{tournaments.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
@@ -67,7 +68,7 @@ function TournamentDashboard({ tid, onRename, workspace, setWorkspace }: { tid: 
     let count = 0;
     try {
       for (const m of matches) {
-        const r = await fetch(`/api/matches/${m.id}/actions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: { type: "APPROVE_PUBLICATION" }, expectedUpdatedAt: m.updatedAt }), signal: AbortSignal.timeout(10000) });
+        const r = await fetch(withBase(`/api/matches/${m.id}/actions`), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: { type: "APPROVE_PUBLICATION" }, expectedUpdatedAt: m.updatedAt }), signal: AbortSignal.timeout(10000) });
         const b = await r.json();
         if (!r.ok) throw new Error(`Bàn ${m.board}: ${b.error ?? "Không duyệt được"}`);
         count++;
@@ -80,8 +81,8 @@ function TournamentDashboard({ tid, onRename, workspace, setWorkspace }: { tid: 
     <div className="dashboard-overview">
       <div><h2>{t?.name ?? "Đang tải giải..."}</h2><p className="text-sm text-slate-500">{boards.filter((m) => m.status === "OFFICIAL").length}/{boards.length} bàn chính thức · {attention.length} cần xử lý</p></div>
       <div className="flex flex-wrap items-center gap-3"><SyncStatus lastSync={lastSync} error={error} timezone={t?.timezone ?? "Asia/Ho_Chi_Minh"} />
-      <a className={button} href={`/projector/${tid}`} target="_blank" rel="noopener noreferrer">Mở màn hình trình chiếu ↗</a>
-      <a className="ui-secondary" href={`/projector/${tid}?view=standings`} target="_blank" rel="noopener noreferrer">Chiếu bảng xếp hạng ↗</a>
+      <a className={button} href={withBase(`/projector/${tid}`)} target="_blank" rel="noopener noreferrer">Mở màn hình trình chiếu ↗</a>
+      <a className="ui-secondary" href={withBase(`/projector/${tid}?view=standings`)} target="_blank" rel="noopener noreferrer">Chiếu bảng xếp hạng ↗</a>
       </div>
     </div>
     <div className="workspace-nav" role="group" aria-label="Khu vực điều hành"><button aria-pressed={workspace === "results"} onClick={() => setWorkspace("results")}>Kết quả & công bố</button><button aria-pressed={workspace === "setup"} onClick={() => setWorkspace("setup")}>Thiết lập & bốc thăm</button></div>
@@ -96,10 +97,10 @@ function TournamentDashboard({ tid, onRename, workspace, setWorkspace }: { tid: 
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="export-title" className="text-lg font-bold">Xuất kết quả</h2><span className="text-sm text-muted">{round ? `Vòng ${round}` : "Toàn giải"}</span></div>
       <p className="text-sm text-slate-600">XML chỉ xuất kết quả chính thức (OFFICIAL); các bàn chưa chốt không nằm trong file. Excel theo {round ? `Vòng ${round}` : "toàn giải"}, không phụ thuộc tab danh sách đang xem.</p>
       <div className="flex flex-wrap gap-3">
-        {data?.rounds.filter((r) => !round || r.number === round).map((r) => <a key={r.number} download className={`${button} inline-flex items-center gap-2`} href={`/api/tournaments/${tid}/rounds/${r.number}/export-xml`}><Download aria-hidden="true" size={18} className="shrink-0" />{round ? `Xuất XML Swiss-Manager (Vòng ${r.number})` : `Xuất XML Vòng ${r.number}`}</a>)}
+        {data?.rounds.filter((r) => !round || r.number === round).map((r) => <a key={r.number} download className={`${button} inline-flex items-center gap-2`} href={withBase(`/api/tournaments/${tid}/rounds/${r.number}/export-xml`)}><Download aria-hidden="true" size={18} className="shrink-0" />{round ? `Xuất XML Swiss-Manager (Vòng ${r.number})` : `Xuất XML Vòng ${r.number}`}</a>)}
         {!data?.rounds.length && <p className="text-sm text-slate-500">Chưa có vòng để xuất XML.</p>}
       </div>
-      <div className="flex flex-wrap items-end gap-3"><label className="flex min-w-0 flex-col gap-1 text-sm font-semibold">Nội dung Excel<select aria-label="Nội dung Excel" className={`${input} max-w-full`} value={reconcile ? "reconcile" : "official"} onChange={(e) => setReconcile(e.target.value === "reconcile")}><option value="official">Chỉ kết quả chính thức (Mặc định)</option><option value="reconcile">Xuất kèm danh sách đang chờ / bất đồng để đối soát</option></select></label><a download className={`${button} inline-flex items-center gap-2`} href={excelUrl}><Download aria-hidden="true" size={18} className="shrink-0" />Xuất Excel (.xlsx)</a></div>
+      <div className="flex flex-wrap items-end gap-3"><label className="flex min-w-0 flex-col gap-1 text-sm font-semibold">Nội dung Excel<select aria-label="Nội dung Excel" className={`${input} max-w-full`} value={reconcile ? "reconcile" : "official"} onChange={(e) => setReconcile(e.target.value === "reconcile")}><option value="official">Chỉ kết quả chính thức (Mặc định)</option><option value="reconcile">Xuất kèm danh sách đang chờ / bất đồng để đối soát</option></select></label><a download className={`${button} inline-flex items-center gap-2`} href={withBase(excelUrl)}><Download aria-hidden="true" size={18} className="shrink-0" />Xuất Excel (.xlsx)</a></div>
     </section>
     <div className="results-list">{tab === "audit" ? <AuditHistory key={tid} tid={tid} timezone={t?.timezone ?? "Asia/Ho_Chi_Minh"} /> : <>
       <div className="grid gap-4">{visible.map((m) => <article key={m.id} className="technical-board app-card space-y-3 rounded-sm">
@@ -130,7 +131,7 @@ function EditDialog({ match, onClose }: { match: Board; onClose: () => void }) {
     e.preventDefault(); setBusy(true); setError("");
     const action: TechnicalAction = operation === "EDIT_RESULT" ? { type: operation, result, reason, mode } : { type: operation, reason };
     try {
-      const res = await fetch(`/api/matches/${m.id}/actions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, expectedUpdatedAt: m.updatedAt }), signal: AbortSignal.timeout(10000) });
+      const res = await fetch(withBase(`/api/matches/${m.id}/actions`), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, expectedUpdatedAt: m.updatedAt }), signal: AbortSignal.timeout(10000) });
       const body = await res.json();
       if (!res.ok) { if (body.match) setM({ ...body.match, round: m.round }); throw new Error(body.error ?? "Không lưu được kết quả"); }
       onClose();
@@ -163,7 +164,7 @@ function DeleteTournament({ tournament, onCancel, onDeleted }: { tournament: { i
   async function remove(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
     try {
-      const r = await fetch(`/api/tournaments/${tournament.id}`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmName }) });
+      const r = await fetch(withBase(`/api/tournaments/${tournament.id}`), { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmName }) });
       const b = await r.json(); if (!r.ok) throw new Error(b.error ?? "Không xóa được giải");
       onDeleted();
     } catch (e) { setError(e instanceof Error ? e.message : "Mất kết nối"); }
@@ -187,7 +188,7 @@ function AuditHistory({ tid, matchId, timezone }: { tid: string; matchId?: strin
   useEffect(() => {
     const c = new AbortController();
     setLoading(true); setError("");
-    fetch(`/api/tournaments/${tid}/audit?page=${page}${matchId ? `&matchId=${matchId}` : ""}`, { cache: "no-store", signal: c.signal }).then(async (r) => {
+    fetch(withBase(`/api/tournaments/${tid}/audit?page=${page}${matchId ? `&matchId=${matchId}` : ""}`), { cache: "no-store", signal: c.signal }).then(async (r) => {
       if (!r.ok) throw new Error("Không tải được lịch sử");
       const b = await r.json(); setLogs(b.logs); setMore(b.hasMore);
     }).catch((e) => { if (!c.signal.aborted) setError(e.message); }).finally(() => { if (!c.signal.aborted) setLoading(false); });

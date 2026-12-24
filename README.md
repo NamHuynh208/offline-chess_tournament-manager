@@ -2,6 +2,8 @@
 
 A web app that helps chess arbiters record and publish tournament results alongside Swiss-Manager. Arbiters enter scores at the board on a phone, players confirm them, and official results appear on the projector automatically. The interface is in Vietnamese.
 
+**Live demo:** https://giaidau.namprojects.site/demo (made-up tournaments, no account needed; your changes are visible only to you).
+
 ## Key features
 
 - **Results entered at the board**: find a game by board number, name or starting number; players confirm on the arbiter's phone; an offline queue keeps entry working without a connection.
@@ -188,5 +190,19 @@ curl -I https://giaidau.namprojects.site/login
 pm2 status
 sudo certbot renew --dry-run
 ```
+
+### 5. Public demo at `/demo` (optional)
+
+`scripts/demo` runs a second copy of the app under `/demo` with made-up tournaments, so anyone can try it without an account. It is a separate process with its own random secret and never uses the real database. Visitors are signed in automatically; the first change a visitor makes creates a private SQLite copy, removed after 2 idle hours or 24 hours in total. File uploads and account changes are refused.
+
+Install it in **its own folder without a `.env`**, from the same archive:
+
+```bash
+mkdir -p /srv/giaidau-demo
+tar -xzf /tmp/giaidau-deploy.tar.gz -C /srv/giaidau-demo
+bash /srv/giaidau-demo/scripts/demo/deploy.sh
+```
+
+The script installs, builds and starts the PM2 process `uscc-giaidau-demo` on `127.0.0.1:3006`; the sample data is created at startup, with dates relative to today. Then add the `limit_req_zone` line and the `/demo` location from `nginx-giaidau.conf` to the live Nginx site and reload it. Run the same `tar` and `deploy.sh` commands to update. To check it locally: `npm run test:demo`.
 
 Before opening it to the Internet, address login rate limiting and the dependency warnings noted in memory. When the schema or confirmation API changes, ask arbiters to reload the site and check the offline queue before play starts.

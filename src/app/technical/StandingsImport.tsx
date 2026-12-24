@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { StandingRow } from "@/lib/swiss-manager";
+import { withBase } from "@/lib/base-path";
 type Preview = { previewToken: string; title: string; round: number | null; canCommit: boolean; tiebreakLabels: string[]; rows: StandingRow[]; replaces: { title: string; fileName: string } | null; errors: { row?: number; column?: string; message: string }[] };
 
 // Cùng bố cục/luồng với PairingImport: Xem trước -> (xác nhận thay bảng cũ) -> Nhập
@@ -17,7 +18,7 @@ export default function StandingsImport({ tid }: { tid: string }) {
     const form = new FormData(); form.set("file", file); form.set("mode", commit ? "commit" : "preview");
     if (commit && preview) { form.set("previewToken", preview.previewToken); form.set("confirmOverwrite", String(confirmed)); }
     try {
-      const r = await fetch(`/api/tournaments/${tid}/import/standings`, { method: "POST", body: form });
+      const r = await fetch(withBase(`/api/tournaments/${tid}/import/standings`), { method: "POST", body: form });
       const b = await r.json();
       if (!r.ok) { if (r.status === 409) { setPreview(null); setConfirmed(false); } throw new Error(b.error ?? "Không nhập được file"); }
       if (commit) { setPreview(null); setConfirmed(false); setMessage(`Đã nhập ${b.title}: ${b.rows.length} kỳ thủ. Màn hình trình chiếu cập nhật trong vài giây.`); }

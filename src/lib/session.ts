@@ -3,14 +3,16 @@ import { cookies } from "next/headers";
 import type { Role } from "@prisma/client";
 import { prisma } from "./db";
 import { hasRole } from "./roles";
+import { BASE_PATH } from "./base-path";
 
 export type SessionData = { userId?: string; sessionVersion?: number };
 
 export const getSession = async () =>
   getIronSession<SessionData>(await cookies(), {
     password: process.env.SESSION_SECRET!,
-    cookieName: "uscc_session",
-    cookieOptions: { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" },
+    // Bản demo cùng tên miền với bản thật: cookie khác tên và chỉ gửi dưới /demo.
+    cookieName: BASE_PATH ? "uscc_demo_session" : "uscc_session",
+    cookieOptions: { path: BASE_PATH || "/", httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" },
   });
 
 /** Dùng ở đầu mọi route handler: `const auth = await requireUser("TECHNICAL_ARBITER"); if (auth.error) return auth.error;` */

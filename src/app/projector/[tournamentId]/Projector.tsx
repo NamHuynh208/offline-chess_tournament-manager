@@ -7,6 +7,7 @@ import SyncStatus from "../../components/SyncStatus";
 import { ArrowLeft, ChevronDown, LayoutGrid, Maximize2, SlidersHorizontal, Trophy } from "lucide-react";
 import type { ClientMatch } from "@/lib/matches";
 import type { StandingRow } from "@/lib/swiss-manager";
+import { withBase } from "@/lib/base-path";
 
 export default function Projector({ tournamentId, initialView }: { tournamentId: string; initialView?: ProjectorSettings["view"] }) {
   const { data, lastSync, error } = useLiveTournament(tournamentId, true);
@@ -85,7 +86,7 @@ export default function Projector({ tournamentId, initialView }: { tournamentId:
   }, [loaded, settings.auto, settings.seconds, pages.length, current?.number, settings.view]);
   return <main className="projector flex h-screen h-dvh w-screen flex-col overflow-hidden" style={{ borderTop: `3px solid ${t?.primaryColor ?? "#38bdf8"}` }}>
     <div data-testid="projector-topbar" className={`projector-topbar flex shrink-0 items-center justify-between gap-2 px-4 py-1.5 text-xs ${settings.controlsHidden ? "projector-topbar--hidden" : ""}`}>
-      <a href="/technical" className="projector-back inline-flex items-center gap-2 font-medium"><ArrowLeft aria-hidden size={15} />Điều hành giải đấu</a>
+      <a href={withBase("/technical")} className="projector-back inline-flex items-center gap-2 font-medium"><ArrowLeft aria-hidden size={15} />Điều hành giải đấu</a>
       <button className="projector-toggle ml-auto inline-flex items-center gap-2" aria-pressed={showStandings} onClick={() => change({ view: showStandings ? "boards" : "standings", page: 0 })}>{showStandings ? <LayoutGrid aria-hidden size={15} /> : <Trophy aria-hidden size={15} />}{showStandings ? "Xem bàn đấu" : "Xem bảng xếp hạng"}</button>
       <button className="projector-toggle inline-flex items-center gap-2" aria-expanded={!settings.controlsHidden} onClick={() => change({ controlsHidden: !settings.controlsHidden })}><SlidersHorizontal aria-hidden size={15} />{settings.controlsHidden ? "Hiện thanh điều khiển" : "Ẩn thanh điều khiển"}<ChevronDown aria-hidden size={14} /></button>
     </div>
@@ -109,7 +110,7 @@ export default function Projector({ tournamentId, initialView }: { tournamentId:
     <div ref={spaceRef} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
       <div data-testid="projector-frame" className="projector-frame flex min-h-0 shrink-0 flex-col overflow-hidden" style={{ width: ratio ? width || "100%" : "100%", height: ratio ? height || "100%" : "100%" }}>
         <header className="projector-titlebar relative z-10 flex shrink-0 items-center justify-between gap-4" style={{ borderTop: `2px solid ${t?.primaryColor ?? "#38bdf8"}` }}>
-          <div className="flex min-w-0 items-center gap-4">{t?.logoUrl && <img src={t.logoUrl} alt="Logo giải" className="projector-logo shrink-0 object-contain" />}<div className="min-w-0"><h1 title={t?.name} className="truncate font-semibold" style={{ fontSize: `clamp(16px, ${2 * scale}cqw, ${30 * scale}px)` }}>{t?.name ?? "Đang tải giải đấu..."}</h1><p className="mt-1 text-sm text-[#515154]">{showStandings ? standings?.title ?? "Bảng xếp hạng" : `Vòng ${current?.number ?? "—"} · Kết quả chính thức`}</p></div></div>
+          <div className="flex min-w-0 items-center gap-4">{t?.logoUrl && <img src={withBase(t.logoUrl)} alt="Logo giải" className="projector-logo shrink-0 object-contain" />}<div className="min-w-0"><h1 title={t?.name} className="truncate font-semibold" style={{ fontSize: `clamp(16px, ${2 * scale}cqw, ${30 * scale}px)` }}>{t?.name ?? "Đang tải giải đấu..."}</h1><p className="mt-1 text-sm text-[#515154]">{showStandings ? standings?.title ?? "Bảng xếp hạng" : `Vòng ${current?.number ?? "—"} · Kết quả chính thức`}</p></div></div>
           <div className="projector-sync min-w-0 text-right"><SyncStatus lastSync={lastSync} error={error} timezone={t?.timezone ?? "Asia/Ho_Chi_Minh"} /><p className="mt-1 text-xs text-muted">Trang {activePage + 1}/{pages.length}</p></div>
         </header>
         <div ref={boardsRef} data-testid="projector-boards" className={`projector-board-area min-h-0 flex-1 ${settings.scroll ? "overflow-y-auto" : "overflow-hidden"}`}>

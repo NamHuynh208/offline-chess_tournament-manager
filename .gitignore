@@ -23,6 +23,8 @@
 
 # next.js
 /.next/
+/.next-demo/
+/.demo-data/
 /out/
 
 # production

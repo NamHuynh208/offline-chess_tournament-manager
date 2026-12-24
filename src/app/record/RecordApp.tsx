@@ -11,6 +11,7 @@ import { defaultTournament } from "@/lib/tournament-selection";
 import { matchSearch } from "@/lib/match-search";
 import ResultFlow from "./ResultFlow";
 import { ConfirmMarks, PlayerLine, StatusBadge, textOn } from "./ui";
+import { withBase } from "@/lib/base-path";
 
 type Tournament = { id: string; name: string; primaryColor: string; startDate: string | null; endDate: string | null; rounds: number[] };
 
@@ -39,7 +40,7 @@ type SendResult = { kind: "ok"; match: ClientMatch } | { kind: "network" } | { k
 async function sendOp(op: QueuedOp): Promise<SendResult> {
   let res: Response;
   try {
-    res = await fetch(`/api/matches/${op.matchId}/actions`, {
+    res = await fetch(withBase(`/api/matches/${op.matchId}/actions`), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ opId: op.opId, expectedVersion: op.expectedVersion, clientAt: op.clientAt, action: op.action }),
@@ -120,7 +121,7 @@ export default function RecordApp({ user, tournaments }: { user: { id: string; f
     if (!tid || !round) { setServerMatches([]); return setLoadState("ok"); }
     setLoadState("loading");
     try {
-      const res = await fetch(`/api/tournaments/${tid}/rounds/${round}/matches`, { cache: "no-store" });
+      const res = await fetch(withBase(`/api/tournaments/${tid}/rounds/${round}/matches`), { cache: "no-store" });
       if (seq !== loadSeq.current) return;
       if (res.status === 401) setAuthLost(true);
       if (!res.ok) throw new Error();
@@ -173,8 +174,8 @@ export default function RecordApp({ user, tournaments }: { user: { id: string; f
 
   async function logout() {
     if (queueRef.current.length && !confirm(`Còn ${queueRef.current.length} thao tác chưa đồng bộ. Vẫn đăng xuất? (Thao tác vẫn được giữ trên máy)`)) return;
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    location.href = "/login";
+    await fetch(withBase("/api/auth/logout"), { method: "POST" }).catch(() => {});
+    location.href = withBase("/login");
   }
 
   const visible = useMemo(() => {
@@ -196,7 +197,7 @@ export default function RecordApp({ user, tournaments }: { user: { id: string; f
             <div className="truncate text-lg font-semibold tracking-tight">{t?.name ?? "Chưa có giải"}</div>
             <div className="mt-0.5 truncate text-sm text-slate-500">Ghi kết quả tại bàn · {user.fullName}</div>
           </div>
-          {user.role !== "RECORDING_ARBITER" && <a href="/technical" className="ui-secondary h-10 px-3" aria-label="Quay lại giao diện kỹ thuật"><ArrowLeft aria-hidden size={18} /><span className="sm:hidden">Kỹ thuật</span><span className="hidden sm:inline">Giao diện kỹ thuật</span></a>}
+          {user.role !== "RECORDING_ARBITER" && <a href={withBase("/technical")} className="ui-secondary h-10 px-3" aria-label="Quay lại giao diện kỹ thuật"><ArrowLeft aria-hidden size={18} /><span className="sm:hidden">Kỹ thuật</span><span className="hidden sm:inline">Giao diện kỹ thuật</span></a>}
           <button onClick={logout} aria-label="Đăng xuất" className="flex size-12 items-center justify-center rounded-sm text-slate-600 active:bg-slate-100">
             <LogOut size={22} />
           </button>
@@ -208,7 +209,7 @@ export default function RecordApp({ user, tournaments }: { user: { id: string; f
               <div className="flex items-center gap-2">
                 <AlertTriangle size={18} className="shrink-0" />
                 <span className="flex-1">Phiên đăng nhập hết hạn. Thao tác vẫn giữ trên máy.</span>
-                <a href="/login" className="rounded-sm bg-red-600 px-3 py-2 font-semibold text-white">Đăng nhập lại</a>
+                <a href={withBase("/login")} className="rounded-sm bg-red-600 px-3 py-2 font-semibold text-white">Đăng nhập lại</a>
               </div>
             ) : failed ? (
               <div className="flex flex-col gap-2">
