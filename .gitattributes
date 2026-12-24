@@ -1,3 +1,5 @@
 deploy.sh text eol=lf
 scripts/*.sh text eol=lf
 *.conf text eol=lf
+# Swiss-Manager files use CRLF; the export test compares them byte for byte.
+samples/*.xml text eol=crlf
